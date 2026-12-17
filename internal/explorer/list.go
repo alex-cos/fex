@@ -1,0 +1,221 @@
+package explorer
+
+import (
+	"cmp"
+	"errors"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/alex-cos/fex/internal/expr"
+	"github.com/alex-cos/files"
+)
+
+// Category returns the category of a file, from its extension.
+func Category(f *files.FileInfo) string {
+	return files.GetFileDescCat(f.GetExt())
+}
+
+// relPath returns path relative to root, with forward slashes whatever the
+// system, so that conditions on the path are portable.
+func relPath(root, path string) string {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return filepath.ToSlash(path)
+	}
+
+	return filepath.ToSlash(rel)
+}
+
+func lower(s string) string { return strings.ToLower(s) }
+
+// fileFields are the fields a condition on a file can use.
+func fileFields(root string) map[string]expr.Field[*files.FileInfo] {
+	root = filepath.Clean(root)
+
+	name := expr.Field[*files.FileInfo]{
+		Kind: expr.KindString, Str: func(f *files.FileInfo) string { return f.Name },
+	}
+	modified := expr.Field[*files.FileInfo]{
+		Kind: expr.KindTime, Time: func(f *files.FileInfo) time.Time { return f.Updated },
+	}
+
+	return map[string]expr.Field[*files.FileInfo]{
+		"name":     name,
+		"path":     {Kind: expr.KindString, Str: func(f *files.FileInfo) string { return relPath(root, f.Path) }},
+		"ext":      {Kind: expr.KindString, Str: func(f *files.FileInfo) string { return f.GetExt() }, Norm: trimDot},
+		"category": {Kind: expr.KindString, Str: Category, Norm: lower},
+		"size":     {Kind: expr.KindSize, Num: func(f *files.FileInfo) int64 { return f.Size }},
+		"created":  {Kind: expr.KindTime, Time: func(f *files.FileInfo) time.Time { return f.Created }},
+		"modified": modified,
+		"updated":  modified,
+	}
+}
+
+// trimDot normalizes an extension, so that "TXT" and ".txt" are the same.
+func trimDot(s string) string { return strings.ToLower(strings.TrimPrefix(s, ".")) }
+
+// dirFields are the fields a condition on a directory can use.
+func dirFields(root string) map[string]expr.Field[*files.DirInfo] {
+	root = filepath.Clean(root)
+
+	nbDirs := expr.Field[*files.DirInfo]{Kind: expr.KindInt, Num: func(d *files.DirInfo) int64 { return d.NbDirs }}
+	nbFiles := expr.Field[*files.DirInfo]{Kind: expr.KindInt, Num: func(d *files.DirInfo) int64 { return d.Nbfiles }}
+
+	return map[string]expr.Field[*files.DirInfo]{
+		"name":   {Kind: expr.KindString, Str: func(d *files.DirInfo) string { return d.Name }},
+		"path":   {Kind: expr.KindString, Str: func(d *files.DirInfo) string { return relPath(root, d.Path) }},
+		"size":   {Kind: expr.KindSize, Num: func(d *files.DirInfo) int64 { return d.Size }},
+		"dirs":   nbDirs,
+		"#dirs":  nbDirs,
+		"files":  nbFiles,
+		"#files": nbFiles,
+	}
+}
+
+var fileComparers = map[string]func(a, b *files.FileInfo) int{
+	"name":     func(a, b *files.FileInfo) int { return compareText(a.Name, b.Name) },
+	"category": func(a, b *files.FileInfo) int { return compareText(Category(a), Category(b)) },
+	"size":     func(a, b *files.FileInfo) int { return cmp.Compare(a.Size, b.Size) },
+	"created":  func(a, b *files.FileInfo) int { return a.Created.Compare(b.Created) },
+	"modified": func(a, b *files.FileInfo) int { return a.Updated.Compare(b.Updated) },
+}
+
+var dirComparers = map[string]func(a, b *files.DirInfo) int{
+	"name":  func(a, b *files.DirInfo) int { return compareText(a.Name, b.Name) },
+	"size":  func(a, b *files.DirInfo) int { return cmp.Compare(a.Size, b.Size) },
+	"dirs":  func(a, b *files.DirInfo) int { return cmp.Compare(a.NbDirs, b.NbDirs) },
+	"files": func(a, b *files.DirInfo) int { return cmp.Compare(a.Nbfiles, b.Nbfiles) },
+}
+
+// ListFiles lists the files of the options: the filtered ones, sorted, then
+// limited by Head or Tail. What cannot be read is skipped, and an error
+// wrapping files.ErrIncomplete comes along with the other files.
+func ListFiles(opts *Options) ([]*files.FileInfo, error) {
+	if err := opts.validate(); err != nil {
+		return nil, err
+	}
+
+	keys, err := ParseSort(opts.sortSpec(), FileColumns)
+	if err != nil {
+		return nil, err
+	}
+
+	filter, err := opts.fileFilter()
+	if err != nil {
+		return nil, err
+	}
+
+	list := files.ListFiles
+	if opts.Recursive {
+		list = files.WalkFiles
+	}
+
+	found, err := list(opts.root(), filter)
+	if err != nil && !errors.Is(err, files.ErrIncomplete) {
+		return nil, err
+	}
+
+	cmps := fileComparers
+	if opts.Recursive {
+		// The name column then shows the path, so the order follows it.
+		cmps = withName(cmps, func(a, b *files.FileInfo) int { return compareText(a.Path, b.Path) })
+	}
+
+	sortItems(found, keys, cmps, func(a, b *files.FileInfo) int {
+		return cmp.Or(compareText(a.Name, b.Name), strings.Compare(a.Path, b.Path))
+	})
+
+	return limit(found, opts.Head, opts.Tail), err
+}
+
+// withName returns the comparers with another way to compare names.
+func withName[T any](cmps map[string]func(a, b T) int, name func(a, b T) int) map[string]func(a, b T) int {
+	out := maps.Clone(cmps)
+	out["name"] = name
+
+	return out
+}
+
+// ListDirs lists the directories below the root of the options: the filtered
+// ones, sorted, then limited by Head or Tail. Only the direct subdirectories
+// are listed, unless Recursive is set. The root itself is never listed.
+//
+// The size of a directory is the one of all the files it holds, at any depth,
+// as du reports it, while its numbers of directories and files only count its
+// direct content, as ls does.
+//
+// What cannot be read is skipped, and an error wrapping files.ErrIncomplete
+// comes along with the other directories.
+func ListDirs(opts *Options) ([]*files.DirInfo, error) {
+	if err := opts.validate(); err != nil {
+		return nil, err
+	}
+
+	keys, err := ParseSort(opts.sortSpec(), DirColumns)
+	if err != nil {
+		return nil, err
+	}
+
+	filter, err := opts.dirFilter()
+	if err != nil {
+		return nil, err
+	}
+
+	root := filepath.Clean(opts.root())
+
+	// The filters must see the sizes of the whole content, so the module is
+	// asked for every directory, and the filters are applied here.
+	all, err := files.ListDirs(root, nil)
+	if err != nil && !errors.Is(err, files.ErrIncomplete) {
+		return nil, err
+	}
+
+	addSubdirSizes(all)
+
+	found := make([]*files.DirInfo, 0, len(all))
+	for _, dir := range all {
+		if filepath.Clean(dir.Path) == root {
+			continue
+		}
+		if !opts.Recursive && filepath.Dir(dir.Path) != root {
+			continue
+		}
+		if filter(dir) {
+			found = append(found, dir)
+		}
+	}
+
+	cmps := dirComparers
+	if opts.Recursive {
+		cmps = withName(cmps, func(a, b *files.DirInfo) int { return compareText(a.Path, b.Path) })
+	}
+
+	sortItems(found, keys, cmps, func(a, b *files.DirInfo) int {
+		return cmp.Or(compareText(a.Name, b.Name), strings.Compare(a.Path, b.Path))
+	})
+
+	return limit(found, opts.Head, opts.Tail), err
+}
+
+// addSubdirSizes turns the size of each directory, which the module counts
+// for its own files, into the one of its whole content. A subdirectory path
+// is always longer than its parent's, so going from the longest to the
+// shortest path adds the subdirectories before their parent is added in turn.
+func addSubdirSizes(dirs []*files.DirInfo) {
+	byPath := make(map[string]*files.DirInfo, len(dirs))
+	for _, dir := range dirs {
+		byPath[dir.Path] = dir
+	}
+
+	ordered := slices.Clone(dirs)
+	slices.SortFunc(ordered, func(a, b *files.DirInfo) int { return cmp.Compare(len(b.Path), len(a.Path)) })
+
+	for _, dir := range ordered {
+		if parent, ok := byPath[filepath.Dir(dir.Path)]; ok && parent != dir {
+			parent.Size += dir.Size
+		}
+	}
+}
