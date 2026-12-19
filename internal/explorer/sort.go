@@ -11,7 +11,7 @@ var (
 	// FileColumns are the sort columns of the files.
 	FileColumns = []string{"name", "category", "size", "created", "modified"}
 	// DirColumns are the sort columns of the directories.
-	DirColumns = []string{"name", "size", "dirs", "files"}
+	DirColumns = []string{"name", "size", "dirs", "files", "created", "modified"}
 )
 
 // SortKey is one column of a sort and its direction.

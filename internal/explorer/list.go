@@ -58,20 +58,27 @@ func fileFields(root string) map[string]expr.Field[*files.FileInfo] {
 func trimDot(s string) string { return strings.ToLower(strings.TrimPrefix(s, ".")) }
 
 // dirFields are the fields a condition on a directory can use.
-func dirFields(root string) map[string]expr.Field[*files.DirInfo] {
+func dirFields(root string, dates dirDates) map[string]expr.Field[*files.DirInfo] {
 	root = filepath.Clean(root)
 
 	nbDirs := expr.Field[*files.DirInfo]{Kind: expr.KindInt, Num: func(d *files.DirInfo) int64 { return d.NbDirs }}
 	nbFiles := expr.Field[*files.DirInfo]{Kind: expr.KindInt, Num: func(d *files.DirInfo) int64 { return d.Nbfiles }}
 
+	modified := expr.Field[*files.DirInfo]{
+		Kind: expr.KindTime, Time: func(d *files.DirInfo) time.Time { return dates[d.Path].modified },
+	}
+
 	return map[string]expr.Field[*files.DirInfo]{
-		"name":   {Kind: expr.KindString, Str: func(d *files.DirInfo) string { return d.Name }},
-		"path":   {Kind: expr.KindString, Str: func(d *files.DirInfo) string { return relPath(root, d.Path) }},
-		"size":   {Kind: expr.KindSize, Num: func(d *files.DirInfo) int64 { return d.Size }},
-		"dirs":   nbDirs,
-		"#dirs":  nbDirs,
-		"files":  nbFiles,
-		"#files": nbFiles,
+		"name":     {Kind: expr.KindString, Str: func(d *files.DirInfo) string { return d.Name }},
+		"path":     {Kind: expr.KindString, Str: func(d *files.DirInfo) string { return relPath(root, d.Path) }},
+		"size":     {Kind: expr.KindSize, Num: func(d *files.DirInfo) int64 { return d.Size }},
+		"dirs":     nbDirs,
+		"#dirs":    nbDirs,
+		"files":    nbFiles,
+		"#files":   nbFiles,
+		"created":  {Kind: expr.KindTime, Time: func(d *files.DirInfo) time.Time { return dates[d.Path].created }},
+		"modified": modified,
+		"updated":  modified,
 	}
 }
 
@@ -83,11 +90,21 @@ var fileComparers = map[string]func(a, b *files.FileInfo) int{
 	"modified": func(a, b *files.FileInfo) int { return a.Updated.Compare(b.Updated) },
 }
 
-var dirComparers = map[string]func(a, b *files.DirInfo) int{
-	"name":  func(a, b *files.DirInfo) int { return compareText(a.Name, b.Name) },
-	"size":  func(a, b *files.DirInfo) int { return cmp.Compare(a.Size, b.Size) },
-	"dirs":  func(a, b *files.DirInfo) int { return cmp.Compare(a.NbDirs, b.NbDirs) },
-	"files": func(a, b *files.DirInfo) int { return cmp.Compare(a.Nbfiles, b.Nbfiles) },
+// dirComparers are the ways to compare directories. The dates are read from
+// dates, which is filled once the directories are known.
+func dirComparers(dates dirDates) map[string]func(a, b *files.DirInfo) int {
+	return map[string]func(a, b *files.DirInfo) int{
+		"name":  func(a, b *files.DirInfo) int { return compareText(a.Name, b.Name) },
+		"size":  func(a, b *files.DirInfo) int { return cmp.Compare(a.Size, b.Size) },
+		"dirs":  func(a, b *files.DirInfo) int { return cmp.Compare(a.NbDirs, b.NbDirs) },
+		"files": func(a, b *files.DirInfo) int { return cmp.Compare(a.Nbfiles, b.Nbfiles) },
+		"created": func(a, b *files.DirInfo) int {
+			return dates[a.Path].created.Compare(dates[b.Path].created)
+		},
+		"modified": func(a, b *files.DirInfo) int {
+			return dates[a.Path].modified.Compare(dates[b.Path].modified)
+		},
+	}
 }
 
 // ListFiles lists the files of the options: the filtered ones, sorted, then
@@ -159,7 +176,10 @@ func ListDirs(opts *Options) ([]*files.DirInfo, error) {
 		return nil, err
 	}
 
-	filter, err := opts.dirFilter()
+	// The filters and the sort read the dates when they run, once loaded.
+	dates := dirDates{}
+
+	filter, err := opts.dirFilter(dates)
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +194,7 @@ func ListDirs(opts *Options) ([]*files.DirInfo, error) {
 	}
 
 	addSubdirSizes(all)
+	dates.load(all)
 
 	found := make([]*files.DirInfo, 0, len(all))
 	for _, dir := range all {
@@ -188,7 +209,7 @@ func ListDirs(opts *Options) ([]*files.DirInfo, error) {
 		}
 	}
 
-	cmps := dirComparers
+	cmps := dirComparers(dates)
 	if opts.Recursive {
 		cmps = withName(cmps, func(a, b *files.DirInfo) int { return compareText(a.Path, b.Path) })
 	}

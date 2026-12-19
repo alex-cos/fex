@@ -5,6 +5,7 @@ go 1.26.11
 require (
 	github.com/alex-cos/files v0.2.24
 	github.com/alexeyco/simpletable v1.3.0
+	github.com/google/uuid v1.6.0
 	github.com/jftuga/ellipsis v1.1.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1

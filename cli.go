@@ -49,10 +49,11 @@ func newRootCmd() *cobra.Command {
 		Short:        "fex is a file explorer for the command line",
 		Version:      fmt.Sprintf("%s (built %s)", version, buildDate),
 		SilenceUsage: true,
-		Long: "fex lists the files (lf) and the directories (ld) of a directory, as tables,\n" +
-			"filtered and sorted as asked. Run fex lf --help or fex ld --help for the details.",
+		Long: "fex lists (lf, ld) and renames (rf, rd) the files and the directories of a\n" +
+			"directory, filtered and sorted as asked, and shows the result as a table.\n" +
+			"Run fex lf --help, fex ld --help, fex rf --help or fex rd --help for the details.",
 	}
-	root.AddCommand(newListFilesCmd(), newListDirsCmd())
+	root.AddCommand(newListFilesCmd(), newListDirsCmd(), newRenameFilesCmd(), newRenameDirsCmd())
 
 	return root
 }
@@ -63,7 +64,8 @@ func addHelpFlag(cmd *cobra.Command) {
 	cmd.Flags().Bool("help", false, "help for "+cmd.Name())
 }
 
-func (f *flags) bind(cmd *cobra.Command, sortHelp string) {
+// bind defines the flags of a command. width is the default of --width.
+func (f *flags) bind(cmd *cobra.Command, sortHelp string, width int) {
 	fl := cmd.Flags()
 	fl.StringVarP(&f.sort, "sort", "s", "name", sortHelp)
 	fl.BoolVarP(&f.recursive, "recursive", "r", false, "also look into the subdirectories")
@@ -73,7 +75,7 @@ func (f *flags) bind(cmd *cobra.Command, sortHelp string) {
 	fl.StringVarP(&f.filter, "filter", "f", "", "only the items whose name matches this regular expression")
 	fl.StringArrayVarP(&f.filters, "filters", "F", nil,
 		"only the items matching this condition, such as 'size>1Mb && ext=txt' (can be repeated)")
-	fl.IntVarP(&f.width, "width", "w", explorer.DefaultNameWidth,
+	fl.IntVarP(&f.width, "width", "w", width,
 		"width a name is shortened to with an ellipsis, 0 for no limit")
 	cmd.MarkFlagsMutuallyExclusive("head", "tail")
 	addHelpFlag(cmd)
@@ -145,7 +147,7 @@ func newListFilesCmd() *cobra.Command {
 		},
 	}
 	f.bind(cmd, "sort by columns separated by commas: "+strings.Join(explorer.FileColumns, ", ")+
-		" (abbreviations such as s,n,c work; prefix a column with - for a descending order)")
+		" (abbreviations such as s,n,c work; prefix a column with - for a descending order)", explorer.DefaultNameWidth)
 
 	return cmd
 }
@@ -184,7 +186,7 @@ func newListDirsCmd() *cobra.Command {
 		},
 	}
 	f.bind(cmd, "sort by columns separated by commas: "+strings.Join(explorer.DirColumns, ", ")+
-		" (abbreviations such as s,n work; prefix a column with - for a descending order)")
+		" (abbreviations such as s,n work; prefix a column with - for a descending order)", explorer.DefaultNameWidth)
 
 	return cmd
 }

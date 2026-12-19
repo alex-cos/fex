@@ -4,7 +4,8 @@
 
 `fex` ("file explorer") is a command-line tool to explore files and directories. It lists the files
 (`lf`) or the directories (`ld`) of a tree as tables, and lets you sort them, limit them and filter
-them with regular expressions or with conditions on their columns (`size>10Mb && ext=log`).
+them with regular expressions or with conditions on their columns (`size>10Mb && ext=log`). The same
+selection can then be renamed, for example with new UUIDs (`rf`, `rd`).
 
 ```
 $ fex lf -r -s -size -h 3
@@ -25,6 +26,7 @@ $ fex lf -r -s -size -h 3
 - [Sorting](#sorting)
 - [Limiting: head and tail](#limiting-head-and-tail)
 - [Filtering](#filtering)
+- [Renaming: rf and rd](#renaming-rf-and-rd)
 - [Recipes](#recipes)
 - [Shell quoting](#shell-quoting)
 - [Exit status and streams](#exit-status-and-streams)
@@ -34,7 +36,10 @@ $ fex lf -r -s -size -h 3
 
 ## Features
 
-- Two commands: `lf` for the files, `ld` for the directories.
+- Four commands: `lf` and `ld` list the files and the directories, `rf` and `rd` rename them.
+- Renaming with new UUIDs (`--uuid`) or with numbers in the order of a sort (`--seq`: `001.txt`,
+  `002.txt`...), files keep their extension, never overwriting anything, with a dry run (`-n`) to
+  check first.
 - Recursive or not (`-r`), empty items only (`-e`).
 - Multi-column sort, with abbreviations and ascending or descending order.
 - First or last N items, once sorted (`--head`, `--tail`).
@@ -82,6 +87,7 @@ fex ld                                   # its subdirectories
 fex lf -r -s size /mydir -t 20           # the 20 biggest files below /mydir
 fex lf -r -F 'ext=log && modified<now-30d' /var/log     # logs older than a month
 fex ld -r -F 'size>1Gb' -s -size .       # the directories bigger than 1 GiB, the biggest first
+fex rf --uuid -n -F 'ext=txt' /mydir     # which txt files would be renamed with a UUID?
 ```
 
 ## Commands and flags
@@ -89,6 +95,8 @@ fex ld -r -F 'size>1Gb' -s -size .       # the directories bigger than 1 GiB, th
 ```
 fex lf [flags] [directory]     list the files
 fex ld [flags] [directory]     list the directories
+fex rf [flags] [directory]     rename the files
+fex rd [flags] [directory]     rename the directories
 fex help [command]             help
 fex --version                  version
 ```
@@ -105,12 +113,23 @@ can be written before or after it: `fex lf -r /mydir -h 100` and `fex lf /mydir 
 | `-t`, `--tail N`    | Only the last N items, once filtered and sorted.                             |
 | `-f`, `--filter`    | Only the items whose name matches this regular expression.                   |
 | `-F`, `--filters`   | Only the items matching this condition. Can be repeated, see [Filtering](#filtering). |
-| `-w`, `--width N`   | Width names are shortened to with an ellipsis. 32 by default, 0 for no limit. |
+| `-w`, `--width N`   | Width names are shortened to with an ellipsis. 32 by default (0 for `rf` and `rd`), 0 for no limit. |
 | `--help`            | Help of the command.                                                         |
+
+`rf` and `rd` take all these flags, to choose what to rename, and these more. One of `--uuid` and
+`--seq` is required, and they exclude each other:
+
+| Flag                | Description                                                                  |
+|---------------------|------------------------------------------------------------------------------|
+| `--uuid`            | Name the items after new UUIDs. Files keep their extension.                  |
+| `--seq`             | Number the items in the order of the sort: `001.txt`, `002.txt`... Files keep their extension. |
+| `--seq-start N`     | First number of `--seq`, 1 by default.                                       |
+| `--seq-digits N`    | Least number of digits of `--seq`, 3 by default.                             |
+| `-n`, `--dry-run`   | Show what would be renamed, and rename nothing.                              |
 
 Notes:
 
-- `-h` is `--head` in `lf` and `ld`, so their help is asked with `--help` only. On the bare command,
+- `-h` is `--head` in `lf`, `ld`, `rf` and `rd`, so their help is asked with `--help` only. On the bare command,
   `fex -h` shows the help.
 - `--head` and `--tail` cannot be used together, and must be at least 1.
 - All the filters apply together: an item is listed when it passes `--empty`, `-f` and every `-F`.
@@ -163,6 +182,11 @@ $ fex ld -r
 The directory you ask for is not listed itself, only what is below it. Without `-r`, only its direct
 subdirectories are listed, but their size still covers everything they hold.
 
+The table has no date column, but directories also have a `created` and a `modified` date, which
+can be used to sort (`-s created`) and to filter (`-F 'modified<now-30d'`). The creation date is the
+real one on Windows. Elsewhere the system does not give it, and the modification date stands for it,
+as for the files.
+
 ### Long names
 
 A name longer than 32 characters is shortened with an ellipsis in the middle, so that the start and
@@ -175,7 +199,8 @@ the end (the extension) stay visible: `a_very_long_fi...y_two_chars.txt`. Change
 break the ties.
 
 - Columns of `lf`: `name`, `category`, `size`, `created`, `modified`.
-- Columns of `ld`: `name`, `size`, `dirs`, `files` (`#dirs` and `#files` also work).
+- Columns of `ld` and `rd`: `name`, `size`, `dirs`, `files`, `created`, `modified` (`#dirs` and
+  `#files` also work). The dates are not shown by `ld`, but they can be sorted on.
 
 Rules:
 
@@ -242,8 +267,8 @@ fex ld -r -F 'files<50'
 | `ext`                                  | lf       | text    | Extension, without case and without the dot.         |
 | `category`                             | lf       | text    | Category, without case (`image`, `video`, `code`...).|
 | `size`                                 | lf, ld   | size    | Size in bytes. For a directory, everything it holds. |
-| `created`                              | lf       | date    | Creation date.                                       |
-| `modified` (or `updated`)              | lf       | date    | Modification date.                                   |
+| `created`                              | lf, ld   | date    | Creation date.                                       |
+| `modified` (or `updated`)              | lf, ld   | date    | Modification date.                                   |
 | `dirs` (or `#dirs`)                    | ld       | integer | Number of directories it directly holds.             |
 | `files` (or `#files`)                  | ld       | integer | Number of files it directly holds.                   |
 
@@ -310,6 +335,78 @@ $ fex lf -F 'size<abc'
 Error: invalid filter "size<abc": invalid size "abc" (examples: 512, 10k, 1.5Mb, 2GiB) (at position 6)
 ```
 
+## Renaming: rf and rd
+
+`rf` renames files, `rd` renames directories. They choose the items like `lf` and `ld` do, with the
+same flags (`-r`, `-e`, `-s`, `-h`, `-t`, `-f`, `-F`), then rename each of them in its own
+directory. One more flag tells how to name them, and one is required:
+
+| Flag       | Names                                                                                |
+|------------|--------------------------------------------------------------------------------------|
+| `--uuid`   | A new random UUID (version 4) for each item: `3f2b8c1e-5d4a-4e7b-9c1a-0b6d2e8f7a41`. |
+| `--seq`    | The numbers 1 to N, in the order of the sort: `001.txt`, `002.txt`, ..., `092.txt`.   |
+
+`--uuid` and `--seq` cannot be used together. For `--seq`:
+
+- `--seq-start N` is the first number, 1 by default.
+- `--seq-digits N` is the least number of digits, 3 by default (`001`). Numbers get more digits when
+  the last one needs them, all with the same width: 1200 items are `0001` to `1200`.
+
+A file keeps its extension, that is what follows the last dot, with its case: `Photo.JPG` becomes
+`<uuid>.JPG` or `001.JPG`, and `archive.tar.gz` becomes `001.gz`. A directory has none.
+
+```bash
+fex rf --uuid --sort "created" -F 'ext=txt' /mydir        # the txt files of mydir, with UUIDs
+fex rf --uuid --sort "created" -F 'ext=txt' -r /mydir     # the same, below mydir too
+fex rd --uuid --sort "created" -r /mydir                  # all the directories below mydir
+fex rf --seq --sort "created" -F 'ext=txt' /mydir         # 001.txt, 002.txt... oldest first
+fex rf --seq --seq-start 10 --seq-digits 4 -r /mydir      # 0010.txt, 0011.jpg...
+fex rd --seq -s name /mydir                               # 001, 002... for the directories
+fex rf --seq -n -r /mydir                                 # only look at what would happen
+```
+
+The result is a table of what was done, which is also the only trace of the old names:
+
+```
+$ fex rf --seq -s -size -F 'ext=txt' mydir
+ from        to        result
+----------- --------- ---------
+ big.txt     001.txt   renamed
+ a.txt       002.txt   renamed
+ zero.txt    003.txt   renamed
+```
+
+**Renaming cannot be undone.** A UUID or a number does not tell what the item was. Check the
+selection first with `-n` (`--dry-run`), which prints the same table with `planned` instead of
+`renamed`, and keep the table of a real run (`fex rf ... > renames.txt`) if you may want the old
+names back. Unlike the listings, the old names are not shortened in this table, unless you give
+`-w`. The new names never are.
+
+How it works:
+
+- **What is selected** is exactly what `lf` or `ld` would show with the same flags, so run that
+  first to see it. `-h` and `-t` apply after the sort.
+- **The sort gives the numbers.** With `--seq`, the first item of the sort is number 1. With `-r`,
+  there is one sequence for the whole selection, and each file stays in its own directory. When the
+  sort is on the name, `-r` orders by path, as the table shows it. The number of an item counts
+  those that already have their name too, so a run that changes nothing for some of them is fine.
+- **The directory you give is never renamed**, only what is below it.
+- **Only the last part of a path changes.** An item stays in its directory. With `rd -r` a directory
+  is renamed with what it holds: its files are still in it, under its new name.
+- **Nothing is ever overwritten.**
+  - With `--uuid`, a name that is taken is not used: another UUID is drawn.
+  - With `--seq`, a name taken by a file that is **not** renamed stops the whole command, before
+    anything is renamed, and tells which names are in the way (`001.txt already exists and is not
+    renamed`). Use `--seq-start`, a wider `--seq-digits`, or another selection.
+  - With `--seq`, a name taken by another item **of the selection** is fine. Running it again, or
+    with another sort (`-s -name`), renumbers the items: they are renamed together, going through
+    temporary names where needed. Running the same command again changes nothing.
+- **A failure does not stop the others** (a file in use, no permission...). It shows as `failed` in
+  the table, with its cause on the standard error, and the exit status is `1`. An item that had to
+  go through a temporary name gets its name back if it cannot be renamed.
+- Without `--uuid` or `--seq`, the command asks for one:
+  `at least one of the flags in the group [uuid seq] is required`.
+
 ## Recipes
 
 ```bash
@@ -371,10 +468,10 @@ shell before `fex` sees it. Use `//mydir`, or a relative path, or set `MSYS_NO_P
 - Only the table is written on the **standard output**, so it can be piped.
 - Messages go to the **standard error**: `no files found` (or `no directories found`) when nothing
   matches, and `warning: ...` when parts of the tree could not be read (permissions...). The rest is
-  still listed.
+  still listed. With `-n`, `rf` and `rd` also say `dry run: nothing was renamed`.
 - Exit status `0` when the command ran, even if nothing matched or some parts were skipped. Exit
   status `1` on an error: bad flag, bad sort column, bad condition, unknown directory, a path that is
-  a file...
+  a file... and for `rf` and `rd`, when some items could not be renamed (the others are renamed).
 
 ## Development
 
@@ -411,12 +508,17 @@ refuses to start, rebuild it with `go install github.com/golangci/golangci-lint/
 ```
 main.go                     entry point, version set at build time
 cli.go                      cobra commands: root, lf, ld, flags
+cli_rename.go               cobra commands rf and rd
 cli_test.go                 tests of the commands
 internal/
   explorer/
     options.go              what the user asks: options, filters, head and tail
     sort.go                 sort specification and sorting
     list.go                 ListFiles and ListDirs, fields available to the conditions
+    dates.go                dates of the directories, which the files module does not give
+    created_windows.go      creation date (the real one on Windows)
+    created_other.go        creation date elsewhere
+    rename.go               RenameFiles and RenameDirs: choose the names (UUIDs, sequence), then rename
     render.go               tables
   expr/
     expr.go                 parser of the conditions: ||, &&, !, parentheses
@@ -428,6 +530,17 @@ Makefile                    build, test, lint
 How a command runs: the flags become `explorer.Options`. `ListFiles` / `ListDirs` compile the
 conditions (`expr`), ask the `files` module for the files or directories with the combined filter,
 sort the result, keep the head or the tail, and `RenderFiles` / `RenderDirs` print the table.
+`RenameFiles` / `RenameDirs` start from the same list: they choose a new name for each item, checking that it is free,
+rename them, and `RenderRenames` prints what happened.
 
 The `files` module gives for a directory the size of its own files only. `fex` adds up the
 subdirectories itself so that `size` covers the whole content.
+
+## Dependencies
+
+- [github.com/alex-cos/files](https://github.com/alex-cos/files): listing, walking, categories, sizes.
+- [github.com/spf13/cobra](https://github.com/spf13/cobra): commands and flags.
+- [github.com/alexeyco/simpletable](https://github.com/alexeyco/simpletable): tables.
+- [github.com/jftuga/ellipsis](https://github.com/jftuga/ellipsis): shortening of long names.
+- [github.com/google/uuid](https://github.com/google/uuid): the UUIDs of `--uuid`.
+- [github.com/stretchr/testify](https://github.com/stretchr/testify): tests.

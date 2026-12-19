@@ -81,6 +81,39 @@ func RenderDirs(w io.Writer, list []*files.DirInfo, opts RenderOptions) error {
 	return err
 }
 
+// RenderRenames writes the renames as a table: from, to and result. It is the
+// only trace of the old names, so the new ones are never shortened: only the
+// old ones are, as the other tables do.
+func RenderRenames(w io.Writer, list []Rename, opts RenderOptions) error {
+	table := newTable("from", "to", "result")
+	root := filepath.Clean(opts.Root)
+
+	for _, r := range list {
+		from := filepath.Base(r.From)
+		if opts.Recursive {
+			from = relPath(root, r.From)
+		}
+
+		result := "planned"
+		switch {
+		case r.Err != nil:
+			result = "failed"
+		case r.Done:
+			result = "renamed"
+		}
+
+		table.Body.Cells = append(table.Body.Cells, []*simpletable.Cell{
+			{Text: opts.displayName(from)},
+			{Text: sanitize(filepath.Base(r.To))},
+			{Text: result},
+		})
+	}
+
+	_, err := fmt.Fprintln(w, table.String())
+
+	return err
+}
+
 func newTable(columns ...string) *simpletable.Table {
 	table := simpletable.New()
 	table.SetStyle(simpletable.StyleCompactLite)

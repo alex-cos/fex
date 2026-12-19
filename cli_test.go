@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/alex-cos/files"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -309,4 +312,368 @@ func TestShow_WarnsAboutWhatCouldNotBeRead(t *testing.T) {
 	assert.Equal(t, "table\n", stdout.String())
 	assert.Contains(t, stderr.String(), "warning: incomplete results")
 	assert.Contains(t, stderr.String(), "permission denied")
+}
+
+// isUUID tells whether s is a UUID followed by ext.
+func isUUID(s, ext string) bool {
+	id, found := strings.CutSuffix(s, ext)
+	if !found {
+		return false
+	}
+	_, err := uuid.Parse(id)
+
+	return err == nil && len(id) == 36
+}
+
+// walk returns the relative paths, with '/', of everything below root.
+func walk(t *testing.T, root string) []string {
+	t.Helper()
+
+	var paths []string
+	require.NoError(t, filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
+		if err == nil && path != root {
+			rel, relErr := filepath.Rel(root, path)
+			require.NoError(t, relErr)
+			paths = append(paths, filepath.ToSlash(rel))
+		}
+
+		return err
+	}))
+	slices.Sort(paths)
+
+	return paths
+}
+
+func TestRf_Examples(t *testing.T) {
+	t.Parallel()
+
+	// fex rf --uuid --sort "created" -F 'ext=txt' /mydir
+	root := fixture(t)
+	stdout, stderr, err := run(t, "rf", "--uuid", "--sort", "created", "-F", "ext=txt", root)
+	require.NoError(t, err)
+	assert.Empty(t, stderr)
+	assert.Equal(t, []string{"from", "to", "result"}, strings.Fields(strings.Split(stdout, "\n")[0]))
+
+	var renamed []string
+	for _, line := range strings.Split(strings.TrimRight(stdout, "\n"), "\n")[2:] {
+		fields := strings.Fields(line)
+		require.Len(t, fields, 3)
+		assert.True(t, isUUID(fields[1], ".txt"), fields[1])
+		assert.Equal(t, "renamed", fields[2])
+		renamed = append(renamed, fields[0])
+	}
+	assert.ElementsMatch(t, []string{"a.txt", "zero.txt"}, renamed)
+
+	after := walk(t, root)
+	assert.NotContains(t, after, "a.txt")
+	assert.Contains(t, after, "big.bin")
+	assert.Contains(t, after, "docs/deep/notes.txt", "not recursive")
+
+	// fex rf --uuid --sort "created" -F 'ext=txt' -r /mydir
+	root = fixture(t)
+	stdout, _, err = run(t, "rf", "--uuid", "--sort", "created", "-F", "ext=txt", "-r", root)
+	require.NoError(t, err)
+	assert.Len(t, rows(stdout), 3)
+	assert.Contains(t, stdout, "docs/deep/notes.txt", "the path is shown with -r")
+
+	after = walk(t, root)
+	assert.NotContains(t, after, "docs/deep/notes.txt")
+	assert.Contains(t, after, "docs/readme.md")
+	assert.Contains(t, after, "docs/deep")
+}
+
+func TestRd_Examples(t *testing.T) {
+	t.Parallel()
+
+	// fex rd --uuid --sort "created" -r /mydir
+	root := fixture(t)
+	stdout, stderr, err := run(t, "rd", "--uuid", "--sort", "created", "-r", root)
+	require.NoError(t, err)
+	assert.Empty(t, stderr)
+	assert.Len(t, rows(stdout), 4, "docs, docs/deep, src and empty1")
+
+	for _, line := range strings.Split(strings.TrimRight(stdout, "\n"), "\n")[2:] {
+		fields := strings.Fields(line)
+		assert.True(t, isUUID(fields[1], ""), fields[1])
+	}
+
+	got := walk(t, root)
+	for _, name := range []string{"docs", "docs/deep", "src", "empty1"} {
+		assert.NotContains(t, got, name)
+	}
+	assert.Contains(t, got, "a.txt")
+
+	listing, _, err := run(t, "lf", "-r", root)
+	require.NoError(t, err)
+	assert.Len(t, rows(listing), 7, "all the files are still there")
+}
+
+func TestRename_DryRun(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+	before := walk(t, root)
+
+	for _, args := range [][]string{
+		{"rf", "--uuid", "-r", "--dry-run", root},
+		{"rf", "--uuid", "-r", "-n", root},
+		{"rd", "--uuid", "-r", "-n", root},
+	} {
+		stdout, stderr, err := run(t, args...)
+		require.NoError(t, err, args)
+		assert.Contains(t, stdout, "planned")
+		assert.NotContains(t, stdout, "renamed")
+		assert.Equal(t, "dry run: nothing was renamed\n", stderr)
+		assert.Equal(t, before, walk(t, root), "nothing changes")
+	}
+}
+
+func TestRename_NeedsAWayToName(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+	before := walk(t, root)
+
+	for _, command := range []string{"rf", "rd"} {
+		stdout, _, err := run(t, command, "-r", root)
+		require.ErrorContains(t, err, "[uuid seq] is required")
+		assert.Empty(t, stdout)
+	}
+	assert.Equal(t, before, walk(t, root))
+}
+
+func TestRename_SelectionFlags(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+
+	stdout, _, err := run(t, "rf", "--uuid", "-r", "-s", "-size", "-h", "1", root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"big.bin"}, rows(stdout))
+
+	stdout, _, err = run(t, "rf", "--uuid", "-r", "--empty", root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"zero.txt"}, rows(stdout))
+
+	stdout, _, err = run(t, "rd", "--uuid", "-f", "^src$", root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"src"}, rows(stdout))
+}
+
+func TestRename_NothingToRename(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+
+	stdout, stderr, err := run(t, "rf", "--uuid", "-F", "size>1Tb", root)
+	require.NoError(t, err)
+	assert.Empty(t, stdout)
+	assert.Equal(t, "no files found\n", stderr)
+
+	stdout, stderr, err = run(t, "rd", "--uuid", "-F", "size>1Tb", root)
+	require.NoError(t, err)
+	assert.Empty(t, stdout)
+	assert.Equal(t, "no directories found\n", stderr)
+}
+
+func TestRename_OldNamesAreNotShortened(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	long := strings.Repeat("abcdefghij", 6) + ".txt"
+	require.NoError(t, os.WriteFile(filepath.Join(root, long), []byte("x"), 0o600))
+
+	stdout, _, err := run(t, "rf", "--uuid", "-n", root)
+	require.NoError(t, err)
+	assert.Equal(t, long, rows(stdout)[0], "the table is the trace of the old names")
+
+	stdout, _, err = run(t, "rf", "--uuid", "-n", "-w", "20", root)
+	require.NoError(t, err)
+	assert.Len(t, rows(stdout)[0], 20)
+}
+
+func TestRename_Errors(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+
+	tests := []struct {
+		name    string
+		args    []string
+		message string
+	}{
+		{"bad condition", []string{"rf", "--uuid", "-F", "size<", root}, "expected a value"},
+		{"dirs have no ext", []string{"rd", "--uuid", "-F", "ext=txt", root}, `unknown field "ext"`},
+		{"files have no dirs", []string{"rf", "--uuid", "-F", "files>1", root}, `unknown field "files"`},
+		{"unknown sort column", []string{"rf", "--uuid", "-s", "foo", root}, "unknown sort column"},
+		{"missing directory", []string{"rd", "--uuid", filepath.Join(root, "nope")}, "directory not found"},
+		{"head and tail", []string{"rf", "--uuid", "-h", "1", "-t", "1", root}, "none of the others can be"},
+		{"one directory at most", []string{"rf", "--uuid", root, root}, "accepts at most 1 arg"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			before := walk(t, root)
+			stdout, _, err := run(t, tt.args...)
+			require.ErrorContains(t, err, tt.message)
+			assert.Empty(t, stdout)
+			assert.Equal(t, before, walk(t, root), "nothing is renamed after an error")
+		})
+	}
+}
+
+func TestRename_Help(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{"rf", "rd"} {
+		stdout, _, err := run(t, command, "--help")
+		require.NoError(t, err)
+
+		for _, flag := range []string{"--uuid", "-n, --dry-run", "-s, --sort", "-r, --recursive", "-h, --head", "-F, --filters"} {
+			assert.Contains(t, stdout, flag, command)
+		}
+		assert.Contains(t, stdout, "cannot be undone", command)
+	}
+
+	stdout, _, err := run(t, "--help")
+	require.NoError(t, err)
+	assert.Contains(t, stdout, "rf ")
+	assert.Contains(t, stdout, "rd ")
+}
+
+func TestRf_Sequence(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+
+	stdout, stderr, err := run(t, "rf", "--seq", "--sort", "name", root)
+	require.NoError(t, err)
+	assert.Empty(t, stderr)
+	assert.Equal(t, []string{"from", "to", "result"}, strings.Fields(strings.Split(stdout, "\n")[0]))
+
+	var pairs []string
+	for _, line := range strings.Split(strings.TrimRight(stdout, "\n"), "\n")[2:] {
+		fields := strings.Fields(line)
+		pairs = append(pairs, fields[0]+">"+fields[1]+":"+fields[2])
+	}
+	assert.Equal(t, []string{
+		"a.txt>001.txt:renamed", "big.bin>002.bin:renamed", "zero.txt>003.txt:renamed",
+	}, pairs)
+
+	after := walk(t, root)
+	assert.Contains(t, after, "001.txt")
+	assert.Contains(t, after, "002.bin")
+	assert.Contains(t, after, "docs/readme.md", "not recursive")
+}
+
+func TestRf_SequenceRecursiveWithOptions(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+
+	// The txt files by size, the biggest first, numbered from 10 on 4 digits.
+	stdout, _, err := run(t, "rf", "--seq", "--seq-start", "10", "--seq-digits", "4",
+		"-r", "-F", "ext=txt", "-s", "-size", root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a.txt", "docs/deep/notes.txt", "zero.txt"}, rows(stdout))
+
+	after := walk(t, root)
+	assert.Contains(t, after, "0010.txt")
+	assert.Contains(t, after, "docs/deep/0011.txt")
+	assert.Contains(t, after, "0012.txt")
+}
+
+func TestRd_Sequence(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+
+	stdout, _, err := run(t, "rd", "--seq", "-r", "--sort", "name", root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"docs", "docs/deep", "empty1", "src"}, rows(stdout))
+
+	// By their paths: docs 001, docs/deep 002, empty1 003, src 004.
+	after := walk(t, root)
+	for _, name := range []string{"001", "001/readme.md", "001/002", "001/002/notes.txt", "003", "004/main.go"} {
+		assert.Contains(t, after, name)
+	}
+}
+
+func TestRename_SequenceCanBeRunAgain(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+
+	_, _, err := run(t, "rf", "--seq", root)
+	require.NoError(t, err)
+	before := walk(t, root)
+
+	// The same numbering: nothing to do.
+	stdout, stderr, err := run(t, "rf", "--seq", root)
+	require.NoError(t, err)
+	assert.Empty(t, stdout)
+	assert.Equal(t, "no files found\n", stderr)
+	assert.Equal(t, before, walk(t, root))
+
+	// The other way round: the first and the last swap their names, none is lost.
+	size := func(name string) int64 {
+		info, statErr := os.Stat(filepath.Join(root, name))
+		require.NoError(t, statErr)
+
+		return info.Size()
+	}
+	assert.EqualValues(t, 5, size("001.txt"), "it was a.txt")
+
+	stdout, _, err = run(t, "rf", "--seq", "-s", "-name", root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"003.txt", "001.txt"}, rows(stdout), "002.bin keeps its name, and is not shown")
+	assert.Equal(t, before, walk(t, root))
+	assert.EqualValues(t, 5, size("003.txt"), "a.txt is now the last")
+	assert.EqualValues(t, 0, size("001.txt"), "zero.txt is now the first")
+}
+
+func TestRename_SequenceStopsOnATakenName(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "001.txt"} {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(name), 0o600))
+	}
+	before := walk(t, root)
+
+	stdout, _, err := run(t, "rf", "--seq", "-f", "^[ab]", root)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "001.txt already exists and is not renamed")
+	assert.Empty(t, stdout)
+	assert.Equal(t, before, walk(t, root))
+}
+
+func TestRename_SequenceFlagErrors(t *testing.T) {
+	t.Parallel()
+
+	root := fixture(t)
+
+	tests := []struct {
+		name    string
+		args    []string
+		message string
+	}{
+		{"uuid and seq", []string{"rf", "--uuid", "--seq", root}, "if any flags in the group [uuid seq] are set none of the others can be"},
+		{"seq options without seq", []string{"rf", "--uuid", "--seq-start", "5", root}, "only go with --seq"},
+		{"negative start", []string{"rf", "--seq", "--seq-start", "-1", root}, "--seq-start cannot be negative"},
+		{"no digits", []string{"rd", "--seq", "--seq-digits", "0", root}, "--seq-digits must be at least 1"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			before := walk(t, root)
+			_, _, err := run(t, tt.args...)
+			require.ErrorContains(t, err, tt.message)
+			assert.Equal(t, before, walk(t, root))
+		})
+	}
 }

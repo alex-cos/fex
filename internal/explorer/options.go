@@ -119,8 +119,8 @@ func (o *Options) fileFilter() (files.FilterFile, error) {
 }
 
 // dirFilter builds the filter of the directories from the options.
-func (o *Options) dirFilter() (files.FilterDir, error) {
-	preds, err := compileFilters(o, dirFields(o.root()))
+func (o *Options) dirFilter(dates dirDates) (files.FilterDir, error) {
+	preds, err := compileFilters(o, dirFields(o.root(), dates))
 	if err != nil {
 		return nil, err
 	}
