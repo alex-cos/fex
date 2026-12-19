@@ -84,10 +84,15 @@ func resolveColumn(name string, columns []string) (string, error) {
 	return "", fmt.Errorf("unknown sort column %q (available: %s)", name, strings.Join(columns, ", "))
 }
 
-// sortItems sorts items by keys. Items equal on every key are ordered by tie,
-// so that the result does not depend on the order of the file system.
+// sortItems sorts items by keys, see comparer.
 func sortItems[T any](items []T, keys []SortKey, cmps map[string]func(a, b T) int, tie func(a, b T) int) {
-	slices.SortStableFunc(items, func(a, b T) int {
+	slices.SortStableFunc(items, comparer(keys, cmps, tie))
+}
+
+// comparer compares items by keys. Items equal on every key are ordered by
+// tie, so that the result does not depend on the order of the file system.
+func comparer[T any](keys []SortKey, cmps map[string]func(a, b T) int, tie func(a, b T) int) func(a, b T) int {
+	return func(a, b T) int {
 		for _, key := range keys {
 			c := cmps[key.Column](a, b)
 			if key.Desc {
@@ -99,7 +104,7 @@ func sortItems[T any](items []T, keys []SortKey, cmps map[string]func(a, b T) in
 		}
 
 		return tie(a, b)
-	})
+	}
 }
 
 // compareText compares two names without case, then with it.

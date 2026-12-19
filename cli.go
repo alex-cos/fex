@@ -50,10 +50,11 @@ func newRootCmd() *cobra.Command {
 		Version:      fmt.Sprintf("%s (built %s)", version, buildDate),
 		SilenceUsage: true,
 		Long: "fex lists (lf, ld) and renames (rf, rd) the files and the directories of a\n" +
-			"directory, filtered and sorted as asked, and shows the result as a table.\n" +
-			"Run fex lf --help, fex ld --help, fex rf --help or fex rd --help for the details.",
+			"directory, and finds its duplicate files (dup), filtered and sorted as asked.\n" +
+			"The result is a table. Run fex <command> --help for the details.",
 	}
-	root.AddCommand(newListFilesCmd(), newListDirsCmd(), newRenameFilesCmd(), newRenameDirsCmd())
+	root.AddCommand(newListFilesCmd(), newListDirsCmd(), newDuplicatesCmd(),
+		newRenameFilesCmd(), newRenameDirsCmd())
 
 	return root
 }

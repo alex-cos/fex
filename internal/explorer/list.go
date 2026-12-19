@@ -135,17 +135,22 @@ func ListFiles(opts *Options) ([]*files.FileInfo, error) {
 		return nil, err
 	}
 
+	slices.SortStableFunc(found, fileOrder(opts.Recursive, keys))
+
+	return limit(found, opts.Head, opts.Tail), err
+}
+
+// fileOrder compares files by the sort keys.
+func fileOrder(recursive bool, keys []SortKey) func(a, b *files.FileInfo) int {
 	cmps := fileComparers
-	if opts.Recursive {
+	if recursive {
 		// The name column then shows the path, so the order follows it.
 		cmps = withName(cmps, func(a, b *files.FileInfo) int { return compareText(a.Path, b.Path) })
 	}
 
-	sortItems(found, keys, cmps, func(a, b *files.FileInfo) int {
+	return comparer(keys, cmps, func(a, b *files.FileInfo) int {
 		return cmp.Or(compareText(a.Name, b.Name), strings.Compare(a.Path, b.Path))
 	})
-
-	return limit(found, opts.Head, opts.Tail), err
 }
 
 // withName returns the comparers with another way to compare names.

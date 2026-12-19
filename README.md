@@ -7,7 +7,7 @@
 them with regular expressions or with conditions on their columns (`size>10Mb && ext=log`). The same
 selection can then be renamed, for example with new UUIDs (`rf`, `rd`).
 
-```
+```bash
 $ fex lf -r -s -size -h 3
  name             category   size       created               modified
 ---------------- ---------- ---------- --------------------- ---------------------
@@ -18,25 +18,38 @@ $ fex lf -r -s -size -h 3
 
 ## Table of contents
 
-- [Features](#features)
-- [Installation](#installation)
-- [Quick start](#quick-start)
-- [Commands and flags](#commands-and-flags)
-- [Output](#output)
-- [Sorting](#sorting)
-- [Limiting: head and tail](#limiting-head-and-tail)
-- [Filtering](#filtering)
-- [Renaming: rf and rd](#renaming-rf-and-rd)
-- [Recipes](#recipes)
-- [Shell quoting](#shell-quoting)
-- [Exit status and streams](#exit-status-and-streams)
-- [Development](#development)
-- [Project layout](#project-layout)
-- [Dependencies](#dependencies)
+- [fex - File Explorer CLI](#fex---file-explorer-cli)
+  - [Table of contents](#table-of-contents)
+  - [Features](#features)
+  - [Installation](#installation)
+  - [Quick start](#quick-start)
+  - [Commands and flags](#commands-and-flags)
+  - [Output](#output)
+    - [Files (`lf`)](#files-lf)
+    - [Directories (`ld`)](#directories-ld)
+    - [Long names](#long-names)
+  - [Sorting](#sorting)
+  - [Limiting: head and tail](#limiting-head-and-tail)
+  - [Filtering](#filtering)
+    - [Name: `-f`](#name--f)
+    - [Conditions: `-F`](#conditions--f)
+      - [Fields](#fields)
+      - [Operators](#operators)
+      - [Values](#values)
+      - [Combining conditions](#combining-conditions)
+  - [Duplicates: dup](#duplicates-dup)
+  - [Renaming: rf and rd](#renaming-rf-and-rd)
+  - [Recipes](#recipes)
+  - [Shell quoting](#shell-quoting)
+  - [Exit status and streams](#exit-status-and-streams)
+  - [Development](#development)
+  - [Project layout](#project-layout)
+  - [Dependencies](#dependencies)
 
 ## Features
 
-- Four commands: `lf` and `ld` list the files and the directories, `rf` and `rd` rename them.
+- Five commands: `lf` and `ld` list the files and the directories, `dup` lists the duplicate files,
+  `rf` and `rd` rename files and directories.
 - Renaming with new UUIDs (`--uuid`) or with numbers in the order of a sort (`--seq`: `001.txt`,
   `002.txt`...), files keep their extension, never overwriting anything, with a dry run (`-n`) to
   check first.
@@ -92,9 +105,10 @@ fex rf --uuid -n -F 'ext=txt' /mydir     # which txt files would be renamed with
 
 ## Commands and flags
 
-```
+```bash
 fex lf [flags] [directory]     list the files
 fex ld [flags] [directory]     list the directories
+fex dup [flags] [directory]    list the duplicate files
 fex rf [flags] [directory]     rename the files
 fex rd [flags] [directory]     rename the directories
 fex help [command]             help
@@ -150,7 +164,7 @@ Notes:
 | `created`  | Creation date, in the local time zone. `-` when the system does not give one.           |
 | `modified` | Last modification date, in the local time zone.                                         |
 
-```
+```bash
 $ fex lf
  name                               category   size       created               modified
 ---------------------------------- ---------- ---------- --------------------- ---------------------
@@ -169,7 +183,7 @@ $ fex lf
 | `#dirs`  | Number of directories it directly holds.                                         |
 | `#files` | Number of files it directly holds.                                               |
 
-```
+```bash
 $ fex ld -r
  name        size       #dirs   #files
 ----------- ---------- ------- --------
@@ -330,10 +344,49 @@ fex ld -r -F '#files=0 && #dirs=0'
 
 Errors point at the problem:
 
-```
+```bash
 $ fex lf -F 'size<abc'
 Error: invalid filter "size<abc": invalid size "abc" (examples: 512, 10k, 1.5Mb, 2GiB) (at position 6)
 ```
+
+## Duplicates: dup
+
+`dup` lists the files which have the same content, whatever their names.
+
+```bash
+fex dup /mydir                             # among the files of mydir
+fex dup -r /mydir                          # among all the files below mydir
+fex dup -r -F 'ext=jpg' /mydir             # among the jpg files only
+fex dup -r -F 'size>1Mb' -h 10 /mydir      # the 10 groups of the biggest duplicates
+```
+
+The files of a group are identical. The groups are numbered, the biggest files first:
+
+```bash
+$ fex dup -r mydir
+ group   name                category   size       created               modified
+------- ------------------- ---------- ---------- --------------------- ---------------------
+     1   big1.bin            Unknown    4.88 KiB   2026-12-19 10:59:19   2026-12-19 10:59:19
+     1   sub/deep/big2.bin   Unknown    4.88 KiB   2026-12-19 10:59:19   2026-12-19 10:59:19
+     2   a.txt               Document       11 B   2026-12-19 10:59:19   2026-12-19 10:59:19
+     2   a_copy.txt          Document       11 B   2026-12-19 10:59:19   2026-12-19 10:59:19
+     2   sub/a_again.txt     Document       11 B   2026-12-19 10:59:19   2026-12-19 10:59:19
+```
+
+`dup` only reads: it never removes anything. It takes the flags of `lf`, with these differences:
+
+- **Without `-r`**, only the files of the directory itself are compared. With `-r`, all the files of
+  the tree are compared together, so copies in different directories are found.
+- **`-f` and `-F`** choose the files to compare: a copy which does not pass them is not reported.
+- **Empty files** are all identical, so they are left out. `-e` compares them only.
+- **`-s`** orders the files of each group, then the groups by their first file. The default is
+  `-size,name`.
+- **`-h` and `-t`** keep the first or last N groups, always whole.
+- **Names are not shortened**, as paths are what tells duplicates apart, unless you give `-w`.
+
+Files are compared by size, then by SHA-256 hash, so only the files sharing their size are read.
+Symbolic links are ignored. Hard links to a same file are reported, although removing one of them
+frees no space. A file which cannot be read is skipped, with a warning.
 
 ## Renaming: rf and rd
 
@@ -367,7 +420,7 @@ fex rf --seq -n -r /mydir                                 # only look at what wo
 
 The result is a table of what was done, which is also the only trace of the old names:
 
-```
+```bash
 $ fex rf --seq -s -size -F 'ext=txt' mydir
  from        to        result
 ----------- --------- ---------
@@ -466,7 +519,7 @@ shell before `fex` sees it. Use `//mydir`, or a relative path, or set `MSYS_NO_P
 ## Exit status and streams
 
 - Only the table is written on the **standard output**, so it can be piped.
-- Messages go to the **standard error**: `no files found` (or `no directories found`) when nothing
+- Messages go to the **standard error**: `no files found` (or `no directories found`, `no duplicates found`) when nothing
   matches, and `warning: ...` when parts of the tree could not be read (permissions...). The rest is
   still listed. With `-n`, `rf` and `rd` also say `dry run: nothing was renamed`.
 - Exit status `0` when the command ran, even if nothing matched or some parts were skipped. Exit
@@ -508,12 +561,14 @@ refuses to start, rebuild it with `go install github.com/golangci/golangci-lint/
 ```
 main.go                     entry point, version set at build time
 cli.go                      cobra commands: root, lf, ld, flags
+cli_dup.go                  cobra command dup
 cli_rename.go               cobra commands rf and rd
 cli_test.go                 tests of the commands
 internal/
   explorer/
     options.go              what the user asks: options, filters, head and tail
     sort.go                 sort specification and sorting
+    duplicates.go           FindDuplicates: group the files by content
     list.go                 ListFiles and ListDirs, fields available to the conditions
     dates.go                dates of the directories, which the files module does not give
     created_windows.go      creation date (the real one on Windows)
