@@ -41,6 +41,7 @@ type flags struct {
 	filter    string
 	filters   []string
 	width     int
+	names     bool
 }
 
 func newRootCmd() *cobra.Command {
@@ -82,6 +83,14 @@ func (f *flags) bind(cmd *cobra.Command, sortHelp string, width int) {
 	addHelpFlag(cmd)
 }
 
+// bindNames defines -1, for the commands which list names. It is defined after
+// bind, and excludes --width, as it never shortens a name.
+func (f *flags) bindNames(cmd *cobra.Command) {
+	cmd.Flags().BoolVarP(&f.names, "names", "1", false,
+		"only the names, one per line, never shortened, without a table")
+	cmd.MarkFlagsMutuallyExclusive("names", "width")
+}
+
 // options turns the flags and the argument of a command into options.
 func (f *flags) options(cmd *cobra.Command, args []string) (*explorer.Options, error) {
 	// 0 means "no limit" for the listing, so an explicit 0 is refused here.
@@ -113,7 +122,7 @@ func (f *flags) options(cmd *cobra.Command, args []string) (*explorer.Options, e
 }
 
 func (f *flags) renderOptions(opts *explorer.Options) explorer.RenderOptions {
-	return explorer.RenderOptions{Root: opts.Root, Recursive: f.recursive, NameWidth: f.width}
+	return explorer.RenderOptions{Root: opts.Root, Recursive: f.recursive, NameWidth: f.width, NamesOnly: f.names}
 }
 
 func newListFilesCmd() *cobra.Command {
@@ -129,7 +138,8 @@ func newListFilesCmd() *cobra.Command {
   fex lf -r -s "cat,name" /mydir
   fex lf -r --sort size /mydir -h 100
   fex lf -r -F 'name~/.*test.*/' /mydir
-  fex lf -r -F 'ext=txt && size>1Mb' /mydir`,
+  fex lf -r -F 'ext=txt && size>1Mb' /mydir
+  fex lf -r -1 /mydir`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts, err := f.options(cmd, args)
@@ -149,6 +159,7 @@ func newListFilesCmd() *cobra.Command {
 	}
 	f.bind(cmd, "sort by columns separated by commas: "+strings.Join(explorer.FileColumns, ", ")+
 		" (abbreviations such as s,n,c work; prefix a column with - for a descending order)", explorer.DefaultNameWidth)
+	f.bindNames(cmd)
 
 	return cmd
 }
@@ -168,7 +179,8 @@ func newListDirsCmd() *cobra.Command {
   fex ld -r /mydir
   fex ld -r --empty /mydir
   fex ld -r -F 'size<1Mb' /mydir
-  fex ld -r -F 'files<50' /mydir`,
+  fex ld -r -F 'files<50' /mydir
+  fex ld -r -1 /mydir`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts, err := f.options(cmd, args)
@@ -188,6 +200,7 @@ func newListDirsCmd() *cobra.Command {
 	}
 	f.bind(cmd, "sort by columns separated by commas: "+strings.Join(explorer.DirColumns, ", ")+
 		" (abbreviations such as s,n work; prefix a column with - for a descending order)", explorer.DefaultNameWidth)
+	f.bindNames(cmd)
 
 	return cmd
 }

@@ -24,7 +24,8 @@ func newDuplicatesCmd() *cobra.Command {
 		Example: `  fex dup /mydir
   fex dup -r /mydir
   fex dup -r -F 'ext=jpg' /mydir
-  fex dup -r -F 'size>1Mb' -h 10 /mydir`,
+  fex dup -r -F 'size>1Mb' -h 10 /mydir
+  fex dup -r -1 /mydir`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts, err := f.options(cmd, args)
@@ -46,6 +47,7 @@ func newDuplicatesCmd() *cobra.Command {
 	// The paths are what tells duplicates apart, so they are whole by default.
 	f.bind(cmd, "sort by columns separated by commas: "+strings.Join(explorer.FileColumns, ", ")+
 		" (orders the files of a group, and the groups by their first file)", 0)
+	f.bindNames(cmd)
 
 	fl := cmd.Flags()
 	f.sort = explorer.DefaultDuplicateSort

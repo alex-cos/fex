@@ -31,11 +31,24 @@ type RenderOptions struct {
 	// NameWidth is the width a name is shortened to, with an ellipsis in the
 	// middle. 0 or less shows the names whole.
 	NameWidth int
+	// NamesOnly writes the names alone, one per line and never shortened, as
+	// ls -1 does, instead of a table.
+	NamesOnly bool
 }
 
 // RenderFiles writes the files as a table: name, category, size, created and
 // modified.
 func RenderFiles(w io.Writer, list []*files.FileInfo, opts RenderOptions) error {
+	if opts.NamesOnly {
+		for _, f := range list {
+			if err := opts.writeName(w, f.Name, f.Path); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
 	table := newTable("name", "category", "size", "created", "modified")
 
 	for _, f := range list {
@@ -50,13 +63,8 @@ func RenderFiles(w io.Writer, list []*files.FileInfo, opts RenderOptions) error 
 // fileCells makes the cells of a file, in the order of the columns of
 // RenderFiles.
 func (o RenderOptions) fileCells(f *files.FileInfo) []*simpletable.Cell {
-	name := f.Name
-	if o.Recursive {
-		name = relPath(filepath.Clean(o.Root), f.Path)
-	}
-
 	return []*simpletable.Cell{
-		{Text: o.displayName(name)},
+		{Text: o.displayName(o.listedName(f.Name, f.Path))},
 		{Text: sanitize(Category(f))},
 		{Text: files.FormatSize(f.Size), Align: simpletable.AlignRight},
 		{Text: formatDate(f.Created)},
@@ -64,9 +72,42 @@ func (o RenderOptions) fileCells(f *files.FileInfo) []*simpletable.Cell {
 	}
 }
 
+// listedName is the name of an item of a listing: its name, or its path below
+// Root when Recursive is set.
+func (o RenderOptions) listedName(name, path string) string {
+	if o.Recursive {
+		return relPath(filepath.Clean(o.Root), path)
+	}
+
+	return name
+}
+
+// writeName writes the whole name of an item on its own line.
+func (o RenderOptions) writeName(w io.Writer, name, path string) error {
+	_, err := fmt.Fprintln(w, sanitize(o.listedName(name, path)))
+
+	return err
+}
+
 // RenderDuplicates writes the groups of duplicates as one table: the number of
-// the group, then the columns of RenderFiles.
+// the group, then the columns of RenderFiles. With NamesOnly, an empty line
+// separates the groups.
 func RenderDuplicates(w io.Writer, groups [][]*files.FileInfo, opts RenderOptions) error {
+	if opts.NamesOnly {
+		for i, group := range groups {
+			if i > 0 {
+				if _, err := fmt.Fprintln(w); err != nil {
+					return err
+				}
+			}
+			if err := RenderFiles(w, group, opts); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
 	table := newTable("group", "name", "category", "size", "created", "modified")
 
 	for i, group := range groups {
@@ -85,16 +126,21 @@ func RenderDuplicates(w io.Writer, groups [][]*files.FileInfo, opts RenderOption
 
 // RenderDirs writes the directories as a table: name, size, #dirs and #files.
 func RenderDirs(w io.Writer, list []*files.DirInfo, opts RenderOptions) error {
+	if opts.NamesOnly {
+		for _, d := range list {
+			if err := opts.writeName(w, d.Name, d.Path); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
 	table := newTable("name", "size", "#dirs", "#files")
 
 	for _, d := range list {
-		name := d.Name
-		if opts.Recursive {
-			name = relPath(filepath.Clean(opts.Root), d.Path)
-		}
-
 		table.Body.Cells = append(table.Body.Cells, []*simpletable.Cell{
-			{Text: opts.displayName(name)},
+			{Text: opts.displayName(opts.listedName(d.Name, d.Path))},
 			{Text: files.FormatSize(d.Size), Align: simpletable.AlignRight},
 			{Text: strconv.FormatInt(d.NbDirs, 10), Align: simpletable.AlignRight},
 			{Text: strconv.FormatInt(d.Nbfiles, 10), Align: simpletable.AlignRight},

@@ -128,9 +128,10 @@ can be written before or after it: `fex lf -r /mydir -h 100` and `fex lf /mydir 
 | `-f`, `--filter`    | Only the items whose name matches this regular expression.                   |
 | `-F`, `--filters`   | Only the items matching this condition. Can be repeated, see [Filtering](#filtering). |
 | `-w`, `--width N`   | Width names are shortened to with an ellipsis. 32 by default (0 for `rf` and `rd`), 0 for no limit. |
+| `-1`, `--names`     | `lf`, `ld` and `dup`: only the names, one per line, never shortened.        |
 | `--help`            | Help of the command.                                                         |
 
-`rf` and `rd` take all these flags, to choose what to rename, and these more. One of `--uuid` and
+`rf` and `rd` take all these flags but `-1`, to choose what to rename, and these more. One of `--uuid` and
 `--seq` is required, and they exclude each other:
 
 | Flag                | Description                                                                  |
@@ -206,6 +207,22 @@ as for the files.
 A name longer than 32 characters is shortened with an ellipsis in the middle, so that the start and
 the end (the extension) stay visible: `a_very_long_fi...y_two_chars.txt`. Change the limit with
 `-w`, or show the names whole with `-w 0`. Control characters in a name are shown as `?`.
+
+### Names only: -1
+
+As with `ls -1`, `-1` (or `--names`) writes the names alone, one per line, without a table or a
+header. Names are never shortened, so `-1` cannot be used with `-w`. With `-r`, each name is the path
+below the directory, with forward slashes.
+
+```bash
+fex lf -1 /mydir                          # the files
+fex ld -r -1 /mydir                       # all the directories
+fex lf -r -1 -s -size -h 10 /mydir        # the paths of the 10 biggest files
+fex lf -r -1 -F 'ext=txt' /mydir > txt    # a list to give to another program
+```
+
+The flags which choose and sort the items work as without it. With `dup`, an empty line separates the
+groups. Messages such as `no files found` are on the standard error, so they never mix with the names.
 
 ## Sorting
 
