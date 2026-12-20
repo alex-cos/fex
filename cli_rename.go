@@ -44,8 +44,9 @@ func newRenameFilesCmd() *cobra.Command {
 		what:   "files",
 		rename: explorer.RenameFiles,
 		long: "Rename the files of a directory (the current one by default), as chosen by\n" +
-			"the flags. With --uuid, each file is named after a new UUID. With --seq, the files\n" +
-			"are numbered in the order of the sort: 001.txt, 002.txt... A file keeps its extension.\n\n" +
+			"the flags. With --uuid, each file is named after a new UUID, unless its name is\n" +
+			"already one. With --seq, the files are numbered in the order of the sort: 001.txt,\n" +
+			"002.txt... A file keeps its extension.\n\n" +
 			renameHelp + "\n" + filtersHelp,
 		example: `  fex rf --uuid --sort created -F 'ext=txt' /mydir
   fex rf --uuid --sort created -F 'ext=txt' -r /mydir
@@ -63,8 +64,9 @@ func newRenameDirsCmd() *cobra.Command {
 		what:   "directories",
 		rename: explorer.RenameDirs,
 		long: "Rename the directories of a directory (the current one by default), as chosen\n" +
-			"by the flags. With --uuid, each directory is named after a new UUID. With --seq,\n" +
-			"the directories are numbered in the order of the sort: 001, 002...\n" +
+			"by the flags. With --uuid, each directory is named after a new UUID, unless its\n" +
+			"name is already one. With --seq, the directories are numbered in the order of the\n" +
+			"sort: 001, 002...\n" +
 			"The directory itself is never renamed, and what a directory holds stays in it.\n\n" +
 			renameHelp + "\n" + filtersHelp,
 		example: `  fex rd --uuid --sort created -r /mydir
@@ -108,7 +110,7 @@ func newRenameCmd(spec *renameSpec) *cobra.Command {
 		" (abbreviations work; prefix a column with - for a descending order)", 0)
 
 	fl := cmd.Flags()
-	fl.BoolVar(&f.uuid, "uuid", false, "name the items after new UUIDs, files keep their extension")
+	fl.BoolVar(&f.uuid, "uuid", false, "new UUIDs as names, files keep their extension, UUID names stay")
 	fl.BoolVar(&f.seq, "seq", false, "number the items in the order of the sort, files keep their extension")
 	fl.IntVar(&f.seqStart, "seq-start", 1, "first number of --seq")
 	fl.IntVar(&f.seqDigits, "seq-digits", 3, "least number of digits of --seq, 001 by default, more if needed")

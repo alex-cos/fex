@@ -777,3 +777,41 @@ func TestApply_PutsBackWhatItMovedAway(t *testing.T) {
 	assert.Equal(t, []string{"p.txt", "q.txt", "r.txt"}, tree(t, root), "nothing changed, no temporary name is left")
 	assert.Equal(t, "p", read(t, filepath.Join(root, "p.txt")))
 }
+
+func TestRename_UUIDNamesAreKept(t *testing.T) {
+	t.Parallel()
+
+	const id = "3f2b8c1e-5d4a-4e7b-9c1a-0b6d2e8f7a41"
+	upper := strings.ToUpper("0b6d2e8f-1111-4222-8333-944455556666")
+	compact := strings.ReplaceAll(id, "-", "")
+
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		id + ".txt":            "",
+		upper:                  "",
+		compact + ".txt":       "", // not the usual form
+		"copy of " + id:        "",
+		id + "/in.txt":         "",
+		"sub.d/" + id + ".jpg": "",
+	})
+
+	renames, err := RenameFiles(&Options{Root: root, Recursive: true}, UUIDNaming(), true)
+	require.NoError(t, err)
+	var from []string
+	for _, r := range renames {
+		from = append(from, relPath(root, r.From))
+	}
+	assert.ElementsMatch(t, []string{compact + ".txt", "copy of " + id, id + "/in.txt"}, from)
+
+	renames, err = RenameDirs(&Options{Root: root}, UUIDNaming(), true)
+	require.NoError(t, err)
+	require.Len(t, renames, 1)
+	assert.Equal(t, filepath.Join(root, "sub.d"), renames[0].From)
+
+	// Running it again changes nothing.
+	_, err = RenameFiles(&Options{Root: root, Recursive: true}, UUIDNaming(), false)
+	require.NoError(t, err)
+	renames, err = RenameFiles(&Options{Root: root, Recursive: true}, UUIDNaming(), false)
+	require.NoError(t, err)
+	assert.Empty(t, renames)
+}

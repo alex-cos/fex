@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/alex-cos/files"
 	"github.com/google/uuid"
@@ -30,6 +31,9 @@ type Naming struct {
 	// when one is taken another can be drawn. Otherwise a name that is taken by
 	// something that is not renamed is an error.
 	Random bool
+	// Keep, if set, tells that an item already has a name of this naming, and
+	// is left as it is. It is only read when Random is true.
+	Keep func(name string, dir bool) bool
 }
 
 // UUIDName names an item with a new random UUID. A file keeps its extension.
@@ -42,10 +46,24 @@ func UUIDName(name string, dir bool) string {
 	return id + filepath.Ext(name)
 }
 
-// UUIDNaming names the items with new random UUIDs, see UUIDName.
+// hasUUIDName tells whether the name of an item, without its extension for a
+// file, is a UUID in its usual form: 8-4-4-4-12 hexadecimal digits.
+func hasUUIDName(name string, dir bool) bool {
+	if !dir {
+		name = strings.TrimSuffix(name, filepath.Ext(name))
+	}
+	// Parse also reads other forms, all of another length.
+	_, err := uuid.Parse(name)
+
+	return err == nil && len(name) == len(uuid.Nil.String())
+}
+
+// UUIDNaming names the items with new random UUIDs, see UUIDName. Those which
+// are already named after a UUID keep their name.
 func UUIDNaming() Naming {
 	return Naming{
 		Random: true,
+		Keep:   hasUUIDName,
 		Name:   func(_, _ int, name string, dir bool) string { return UUIDName(name, dir) },
 	}
 }
@@ -175,6 +193,10 @@ func planRandom(targets []target, naming Naming) ([]Rename, error) {
 	chosen := make(map[string]bool, len(targets))
 
 	for i, t := range targets {
+		if naming.Keep != nil && naming.Keep(t.name, t.dir) {
+			continue
+		}
+
 		to, err := freePath(t, i, len(targets), naming, chosen)
 		if err != nil {
 			return nil, err

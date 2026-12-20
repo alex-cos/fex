@@ -140,7 +140,7 @@ can be written before or after it: `fex lf -r /mydir -h 100` and `fex lf /mydir 
 
 | Flag                | Description                                                                  |
 |---------------------|------------------------------------------------------------------------------|
-| `--uuid`            | Name the items after new UUIDs. Files keep their extension.                  |
+| `--uuid`            | Name the items after new UUIDs. Files keep their extension, UUID names stay. |
 | `--seq`             | Number the items in the order of the sort: `001.txt`, `002.txt`... Files keep their extension. |
 | `--seq-start N`     | First number of `--seq`, 1 by default.                                       |
 | `--seq-digits N`    | Least number of digits of `--seq`, 3 by default.                             |
@@ -505,6 +505,12 @@ directory. One more flag tells how to name them, and one is required:
 |------------|--------------------------------------------------------------------------------------|
 | `--uuid`   | A new random UUID (version 4) for each item: `3f2b8c1e-5d4a-4e7b-9c1a-0b6d2e8f7a41`. |
 | `--seq`    | The numbers 1 to N, in the order of the sort: `001.txt`, `002.txt`, ..., `092.txt`.   |
+
+With `--uuid`, an item whose name, without the extension for a file, is already a UUID keeps it, so
+running the command again only renames what is new. It is left out of the table. A UUID is 32
+hexadecimal digits written `8-4-4-4-12`, in any case; a longer name holding one, such as
+`copy of <uuid>.txt`, is renamed. `-h` and `-t` choose the items before the UUID names are left
+out, so fewer than N can be renamed.
 
 `--uuid` and `--seq` cannot be used together. For `--seq`:
 
