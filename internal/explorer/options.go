@@ -21,6 +21,10 @@ type Options struct {
 	// Depth limits how deep Recursive looks: 1 is the content of Root alone,
 	// 2 adds the content of its subdirectories, and so on. 0 is no limit.
 	Depth int
+	// Exclude leaves out the directories whose name matches one of these glob
+	// patterns, with all they hold. A pattern with a slash is matched against
+	// the path from Root instead.
+	Exclude []string
 	// Empty keeps only the empty files, or the empty directories.
 	Empty bool
 	// Head keeps only the first Head items, once sorted. 0 keeps them all.
@@ -64,7 +68,7 @@ func (o *Options) validate() error {
 		return errors.New("head and tail cannot be used together")
 	}
 
-	return nil
+	return o.checkExclude()
 }
 
 // nameRegex compiles Name. It returns nil when there is none.

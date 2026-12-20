@@ -36,6 +36,7 @@ type flags struct {
 	sort      string
 	recursive bool
 	depth     int
+	exclude   []string
 	empty     bool
 	head      int
 	tail      int
@@ -75,6 +76,9 @@ func (f *flags) bind(cmd *cobra.Command, sortHelp string, width int) {
 	fl.BoolVarP(&f.recursive, "recursive", "r", false, "also look into the subdirectories")
 	fl.IntVarP(&f.depth, "depth", "d", 0,
 		"levels of directories to look into, implies -r: 1 is the directory alone")
+	fl.StringArrayVarP(&f.exclude, "exclude", "x", nil,
+		"leave out the directories with this name, such as .git or 'build*', or at this path,\n"+
+			"such as ./docs, with all they hold (can be repeated)")
 	fl.BoolVarP(&f.empty, "empty", "e", false, "only the empty items")
 	fl.IntVarP(&f.head, "head", "h", 0, "only the first N items")
 	fl.IntVarP(&f.tail, "tail", "t", 0, "only the last N items")
@@ -126,6 +130,7 @@ func (f *flags) options(cmd *cobra.Command, args []string) (*explorer.Options, e
 		Root:      ".",
 		Recursive: f.recursive || f.depth > 0,
 		Depth:     f.depth,
+		Exclude:   f.exclude,
 		Empty:     f.empty,
 		Head:      f.head,
 		Tail:      f.tail,
@@ -159,6 +164,7 @@ func newListFilesCmd() *cobra.Command {
   fex lf -s "s,n,c" /mydir
   fex lf -r -s "cat,name" /mydir
   fex lf --depth 2 /mydir
+  fex lf -r -x node_modules -x .git /mydir
   fex lf -r --sort size /mydir -h 100
   fex lf -r -F 'name~/.*test.*/' /mydir
   fex lf -r -F 'ext=txt && size>1Mb' /mydir
@@ -201,6 +207,7 @@ func newListDirsCmd() *cobra.Command {
   fex ld /mydir
   fex ld -r /mydir
   fex ld -d 2 /mydir
+  fex ld -r -x '.*' /mydir
   fex ld -r --empty /mydir
   fex ld -r -F 'size<1Mb' /mydir
   fex ld -r -F 'files<50' /mydir

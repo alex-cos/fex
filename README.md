@@ -54,6 +54,7 @@ $ fex lf -r -s -size -h 3
   `002.txt`...), files keep their extension, never overwriting anything, with a dry run (`-n`) to
   check first.
 - Recursive or not (`-r`), empty items only (`-e`).
+- Directories left out by name or path (`-x node_modules`).
 - Multi-column sort, with abbreviations and ascending or descending order.
 - First or last N items, once sorted (`--head`, `--tail`).
 - Name filter with a regular expression (`-f`).
@@ -123,6 +124,7 @@ can be written before or after it: `fex lf -r /mydir -h 100` and `fex lf /mydir 
 | `-s`, `--sort`      | Sort by columns separated by commas, `name` by default. See [Sorting](#sorting). |
 | `-r`, `--recursive` | Also look into the subdirectories.                                           |
 | `-d`, `--depth N`   | Look into N levels of directories, implies `-r`. See [Depth](#depth--d).     |
+| `-x`, `--exclude P` | Leave out the directories matching P. Can be repeated. See [Excluding](#excluding-directories--x). |
 | `-e`, `--empty`     | Only the empty items: files of size 0, or directories holding nothing.       |
 | `-h`, `--head N`    | Only the first N items, once filtered and sorted.                            |
 | `-t`, `--tail N`    | Only the last N items, once filtered and sorted.                             |
@@ -172,6 +174,33 @@ fex rf --seq -d 2 -n /mydir               # what would be renamed
 It works with `lf`, `ld`, `dup`, `rf` and `rd`. With `ld` and `rd`, the size of a directory still
 covers everything it holds, however deep, so the whole tree is read. With the other commands, what is
 deeper than N is not read.
+
+### Excluding directories: -x
+
+`-x PATTERN` (or `--exclude`) leaves out directories, with all they hold. Repeat it to leave out
+more:
+
+```bash
+fex lf -r -x node_modules -x .git .        # without any node_modules or .git directory
+fex ld -r -x '.*' /mydir                   # without the hidden directories of Unix
+fex dup -r -x ./backup /mydir              # without mydir/backup, other "backup" are kept
+fex rf --seq -r -x 'old*' -n /mydir        # nothing is renamed in old, old-2024...
+```
+
+- A pattern **without a slash** is matched against the name of a directory, at any level.
+- A pattern **with a slash** is matched against its path from the listed directory: `./backup` is
+  only the `backup` at the top, `src/gen` only that one. An absolute path is refused. A final slash
+  is ignored, so `node_modules/` is a name like `node_modules`.
+- `*` stands for any characters, `?` for one, `[a-z]` for one of a set; none of them matches a
+  slash. The case matters, on Windows too. Quote a pattern holding `*`, so that the shell leaves it
+  alone.
+
+It works with `lf`, `ld`, `dup`, `rf` and `rd`. It only excludes directories: to leave out files,
+use [`-F`](#conditions--f), such as `-F 'ext!=log'`. The directory you list is never excluded.
+
+The excluded directories are not read. With `ld` and `rd`, they do not count either in the `size`
+and `#dirs` of the directories which hold them. `-e` still means empty on the disk: a directory
+holding only an excluded one is not listed as empty.
 
 ## Output
 
@@ -574,7 +603,7 @@ fex ld -r -F 'files<50' mydir
 fex ld -r -s -size -h 20 mydir
 
 # Source files outside of vendor and node_modules
-fex lf -r -F 'ext=go && !(path~/^(vendor|node_modules)\//)' .
+fex lf -r -x vendor -x node_modules -F 'ext=go' .
 ```
 
 ## Shell quoting
@@ -649,6 +678,7 @@ internal/
     duplicates.go           FindDuplicates: group the files by content
     list.go                 ListFiles and ListDirs, fields available to the conditions
     walk.go                 files of a directory, or of its tree down to a depth
+    exclude.go              patterns of -x, and the walk of the directories without them
     dates.go                dates of the directories, which the files module does not give
     created_windows.go      creation date (the real one on Windows)
     created_other.go        creation date elsewhere

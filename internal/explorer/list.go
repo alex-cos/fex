@@ -160,6 +160,10 @@ func withName[T any](cmps map[string]func(a, b T) int, name func(a, b T) int) ma
 // ones, sorted, then limited by Head or Tail. Only the direct subdirectories
 // are listed, unless Recursive is set. The root itself is never listed.
 //
+// The excluded directories are not listed, nor counted in the size and numbers
+// of the others. Empty still means empty on the disk: a directory which holds
+// an excluded one is not.
+//
 // The size of a directory is the one of all the files it holds, at any depth,
 // as du reports it, while its numbers of directories and files only count its
 // direct content, as ls does.
@@ -188,7 +192,7 @@ func ListDirs(opts *Options) ([]*files.DirInfo, error) {
 
 	// The filters must see the sizes of the whole content, so the module is
 	// asked for every directory, and the filters are applied here.
-	all, err := files.ListDirs(root, nil)
+	all, hiding, err := allDirs(opts, root)
 	if err != nil && !errors.Is(err, files.ErrIncomplete) {
 		return nil, err
 	}
@@ -201,7 +205,7 @@ func ListDirs(opts *Options) ([]*files.DirInfo, error) {
 		if filepath.Clean(dir.Path) == root {
 			continue
 		}
-		if opts.tooDeep(root, dir.Path) {
+		if opts.tooDeep(root, dir.Path) || (opts.Empty && hiding[dir.Path]) {
 			continue
 		}
 		if filter(dir) {
@@ -219,6 +223,22 @@ func ListDirs(opts *Options) ([]*files.DirInfo, error) {
 	})
 
 	return limit(found, opts.Head, opts.Tail), err
+}
+
+// allDirs returns every directory of the tree of root, root included, without
+// the excluded ones, and the paths of those which have an excluded one.
+func allDirs(opts *Options, root string) ([]*files.DirInfo, map[string]bool, error) {
+	excluded := opts.excluder()
+	if excluded == nil {
+		all, err := files.ListDirs(root, nil)
+
+		return all, nil, err
+	}
+
+	walk := dirWalk{excluded: excluded}
+	err := walk.run(root)
+
+	return walk.found, walk.hiding, err
 }
 
 // addSubdirSizes turns the size of each directory, which the module counts

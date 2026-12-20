@@ -63,11 +63,11 @@ func FindDuplicates(opts *Options) ([][]*files.FileInfo, error) {
 }
 
 // findDuplicates asks the module for the duplicates of a whole tree. The
-// module has nothing for a single directory, or for a tree down to a depth,
-// which would be wasteful to get from the whole tree: their files are listed
-// and compared here.
+// module has nothing for a single directory, or for a tree down to a depth or
+// with exclusions, which would be wasteful to get from the whole tree: their
+// files are listed and compared here.
 func findDuplicates(opts *Options, filter files.FilterFile) ([][]*files.FileInfo, error) {
-	if opts.Recursive && opts.Depth == 0 {
+	if opts.Recursive && opts.Depth == 0 && len(opts.Exclude) == 0 {
 		return files.FindDuplicates(opts.root(), filter)
 	}
 
