@@ -18,6 +18,9 @@ type Options struct {
 	Root string
 	// Recursive also looks into the subdirectories.
 	Recursive bool
+	// Depth limits how deep Recursive looks: 1 is the content of Root alone,
+	// 2 adds the content of its subdirectories, and so on. 0 is no limit.
+	Depth int
 	// Empty keeps only the empty files, or the empty directories.
 	Empty bool
 	// Head keeps only the first Head items, once sorted. 0 keeps them all.
@@ -53,6 +56,8 @@ func (o *Options) now() time.Time {
 
 func (o *Options) validate() error {
 	switch {
+	case o.Depth < 0:
+		return errors.New("depth must be positive")
 	case o.Head < 0 || o.Tail < 0:
 		return errors.New("head and tail must be positive")
 	case o.Head > 0 && o.Tail > 0:

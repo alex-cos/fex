@@ -125,12 +125,7 @@ func ListFiles(opts *Options) ([]*files.FileInfo, error) {
 		return nil, err
 	}
 
-	list := files.ListFiles
-	if opts.Recursive {
-		list = files.WalkFiles
-	}
-
-	found, err := list(opts.root(), filter)
+	found, err := listFiles(opts, filter)
 	if err != nil && !errors.Is(err, files.ErrIncomplete) {
 		return nil, err
 	}
@@ -206,7 +201,7 @@ func ListDirs(opts *Options) ([]*files.DirInfo, error) {
 		if filepath.Clean(dir.Path) == root {
 			continue
 		}
-		if !opts.Recursive && filepath.Dir(dir.Path) != root {
+		if opts.tooDeep(root, dir.Path) {
 			continue
 		}
 		if filter(dir) {

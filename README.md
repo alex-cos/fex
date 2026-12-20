@@ -122,6 +122,7 @@ can be written before or after it: `fex lf -r /mydir -h 100` and `fex lf /mydir 
 |---------------------|------------------------------------------------------------------------------|
 | `-s`, `--sort`      | Sort by columns separated by commas, `name` by default. See [Sorting](#sorting). |
 | `-r`, `--recursive` | Also look into the subdirectories.                                           |
+| `-d`, `--depth N`   | Look into N levels of directories, implies `-r`. See [Depth](#depth--d).     |
 | `-e`, `--empty`     | Only the empty items: files of size 0, or directories holding nothing.       |
 | `-h`, `--head N`    | Only the first N items, once filtered and sorted.                            |
 | `-t`, `--tail N`    | Only the last N items, once filtered and sorted.                             |
@@ -152,6 +153,24 @@ Notes:
 - Hidden files and directories are listed like the others.
 - On Windows, a path such as `/mydir` is relative to the current drive. Use `C:\data` or `C:/data`
   for a given drive.
+
+### Depth: -d
+
+`-r` looks into the whole tree. `-d N` (or `--depth N`) stops after N levels, and implies `-r`:
+
+- `-d 1` is the content of the directory alone, as without `-r`;
+- `-d 2` adds the content of its subdirectories, and so on.
+
+```bash
+fex lf -d 2 /mydir                        # the files of mydir and of its subdirectories
+fex ld -d 2 -s -size /mydir               # the biggest directories of the first two levels
+fex dup -d 3 /mydir                       # the duplicates down to the third level
+fex rf --seq -d 2 -n /mydir               # what would be renamed
+```
+
+It works with `lf`, `ld`, `dup`, `rf` and `rd`. With `ld` and `rd`, the size of a directory still
+covers everything it holds, however deep, so the whole tree is read. With the other commands, what is
+deeper than N is not read.
 
 ## Output
 
@@ -587,6 +606,7 @@ internal/
     sort.go                 sort specification and sorting
     duplicates.go           FindDuplicates: group the files by content
     list.go                 ListFiles and ListDirs, fields available to the conditions
+    walk.go                 files of a directory, or of its tree down to a depth
     dates.go                dates of the directories, which the files module does not give
     created_windows.go      creation date (the real one on Windows)
     created_other.go        creation date elsewhere

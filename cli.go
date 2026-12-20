@@ -35,6 +35,7 @@ A date alone stands for the whole day: modified=2024-01-31 is any time that day.
 type flags struct {
 	sort      string
 	recursive bool
+	depth     int
 	empty     bool
 	head      int
 	tail      int
@@ -71,6 +72,8 @@ func (f *flags) bind(cmd *cobra.Command, sortHelp string, width int) {
 	fl := cmd.Flags()
 	fl.StringVarP(&f.sort, "sort", "s", "name", sortHelp)
 	fl.BoolVarP(&f.recursive, "recursive", "r", false, "also look into the subdirectories")
+	fl.IntVarP(&f.depth, "depth", "d", 0,
+		"levels of directories to look into, implies -r: 1 is the directory alone")
 	fl.BoolVarP(&f.empty, "empty", "e", false, "only the empty items")
 	fl.IntVarP(&f.head, "head", "h", 0, "only the first N items")
 	fl.IntVarP(&f.tail, "tail", "t", 0, "only the last N items")
@@ -100,13 +103,17 @@ func (f *flags) options(cmd *cobra.Command, args []string) (*explorer.Options, e
 	if cmd.Flags().Changed("tail") && f.tail < 1 {
 		return nil, errors.New("--tail must be at least 1")
 	}
+	if cmd.Flags().Changed("depth") && f.depth < 1 {
+		return nil, errors.New("--depth must be at least 1")
+	}
 	if f.width < 0 {
 		return nil, errors.New("--width cannot be negative")
 	}
 
 	opts := &explorer.Options{
 		Root:      ".",
-		Recursive: f.recursive,
+		Recursive: f.recursive || f.depth > 0,
+		Depth:     f.depth,
 		Empty:     f.empty,
 		Head:      f.head,
 		Tail:      f.tail,
@@ -122,7 +129,7 @@ func (f *flags) options(cmd *cobra.Command, args []string) (*explorer.Options, e
 }
 
 func (f *flags) renderOptions(opts *explorer.Options) explorer.RenderOptions {
-	return explorer.RenderOptions{Root: opts.Root, Recursive: f.recursive, NameWidth: f.width, NamesOnly: f.names}
+	return explorer.RenderOptions{Root: opts.Root, Recursive: opts.Recursive, NameWidth: f.width, NamesOnly: f.names}
 }
 
 func newListFilesCmd() *cobra.Command {
@@ -136,6 +143,7 @@ func newListFilesCmd() *cobra.Command {
 		Example: `  fex lf
   fex lf -s "s,n,c" /mydir
   fex lf -r -s "cat,name" /mydir
+  fex lf --depth 2 /mydir
   fex lf -r --sort size /mydir -h 100
   fex lf -r -F 'name~/.*test.*/' /mydir
   fex lf -r -F 'ext=txt && size>1Mb' /mydir
@@ -177,6 +185,7 @@ func newListDirsCmd() *cobra.Command {
 		Example: `  fex ld
   fex ld /mydir
   fex ld -r /mydir
+  fex ld -d 2 /mydir
   fex ld -r --empty /mydir
   fex ld -r -F 'size<1Mb' /mydir
   fex ld -r -F 'files<50' /mydir

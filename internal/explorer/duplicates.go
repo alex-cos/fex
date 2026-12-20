@@ -48,7 +48,7 @@ func FindDuplicates(opts *Options) ([][]*files.FileInfo, error) {
 		filter = files.FilterFileAnd(filter, files.FilterFileBySizeGreater(0))
 	}
 
-	groups, err := findDuplicates(opts.root(), opts.Recursive, filter)
+	groups, err := findDuplicates(opts, filter)
 	if err != nil && !errors.Is(err, files.ErrIncomplete) {
 		return nil, err
 	}
@@ -63,19 +63,22 @@ func FindDuplicates(opts *Options) ([][]*files.FileInfo, error) {
 }
 
 // findDuplicates asks the module for the duplicates of a whole tree. The
-// module has nothing for a single directory, which would be wasteful to get
-// from the whole tree: its files are listed and compared here.
-func findDuplicates(root string, recursive bool, filter files.FilterFile) ([][]*files.FileInfo, error) {
-	if recursive {
-		return files.FindDuplicates(root, filter)
+// module has nothing for a single directory, or for a tree down to a depth,
+// which would be wasteful to get from the whole tree: their files are listed
+// and compared here.
+func findDuplicates(opts *Options, filter files.FilterFile) ([][]*files.FileInfo, error) {
+	if opts.Recursive && opts.Depth == 0 {
+		return files.FindDuplicates(opts.root(), filter)
 	}
 
-	list, err := files.ListFiles(root, filter)
-	if err != nil {
-		return nil, err
+	list, listErr := listFiles(opts, filter)
+	if listErr != nil && !errors.Is(listErr, files.ErrIncomplete) {
+		return nil, listErr
 	}
 
-	return groupByContent(list)
+	groups, err := groupByContent(list)
+
+	return groups, errors.Join(listErr, err)
 }
 
 // groupByContent groups the files which have the same content, as
