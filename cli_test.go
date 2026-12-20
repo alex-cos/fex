@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alex-cos/fex/internal/explorer"
 	"github.com/alex-cos/files"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -303,7 +304,7 @@ func TestShow_WarnsAboutWhatCouldNotBeRead(t *testing.T) {
 	cmd.SetErr(&stderr)
 
 	incomplete := fmt.Errorf("%w: %w", files.ErrIncomplete, errors.New("open secret: permission denied"))
-	err := show(cmd, 1, "files", incomplete, func(w io.Writer) error {
+	err := show(cmd, 1, "files", incomplete, explorer.FormatTable, func(w io.Writer) error {
 		_, werr := w.Write([]byte("table\n"))
 
 		return werr

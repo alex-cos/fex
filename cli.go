@@ -43,6 +43,7 @@ type flags struct {
 	filters   []string
 	width     int
 	names     bool
+	output    string
 }
 
 func newRootCmd() *cobra.Command {
@@ -82,6 +83,8 @@ func (f *flags) bind(cmd *cobra.Command, sortHelp string, width int) {
 		"only the items matching this condition, such as 'size>1Mb && ext=txt' (can be repeated)")
 	fl.IntVarP(&f.width, "width", "w", width,
 		"width a name is shortened to with an ellipsis, 0 for no limit")
+	fl.StringVarP(&f.output, "output", "o", string(explorer.FormatTable),
+		"format of the result: table, json or csv")
 	cmd.MarkFlagsMutuallyExclusive("head", "tail")
 	addHelpFlag(cmd)
 }
@@ -110,6 +113,15 @@ func (f *flags) options(cmd *cobra.Command, args []string) (*explorer.Options, e
 		return nil, errors.New("--width cannot be negative")
 	}
 
+	format, err := explorer.ParseFormat(f.output)
+	if err != nil {
+		return nil, err
+	}
+	// JSON and CSV have their own layout, and never shorten a name.
+	if format.ForPrograms() && (f.names || cmd.Flags().Changed("width")) {
+		return nil, fmt.Errorf("--output %s cannot be used with -1 or --width", format)
+	}
+
 	opts := &explorer.Options{
 		Root:      ".",
 		Recursive: f.recursive || f.depth > 0,
@@ -129,7 +141,10 @@ func (f *flags) options(cmd *cobra.Command, args []string) (*explorer.Options, e
 }
 
 func (f *flags) renderOptions(opts *explorer.Options) explorer.RenderOptions {
-	return explorer.RenderOptions{Root: opts.Root, Recursive: opts.Recursive, NameWidth: f.width, NamesOnly: f.names}
+	return explorer.RenderOptions{
+		Root: opts.Root, Recursive: opts.Recursive, NameWidth: f.width, NamesOnly: f.names,
+		Format: explorer.Format(f.output),
+	}
 }
 
 func newListFilesCmd() *cobra.Command {
@@ -160,7 +175,7 @@ func newListFilesCmd() *cobra.Command {
 				return listErr
 			}
 
-			return show(cmd, len(list), "files", listErr, func(w io.Writer) error {
+			return show(cmd, len(list), "files", listErr, explorer.Format(f.output), func(w io.Writer) error {
 				return explorer.RenderFiles(w, list, f.renderOptions(opts))
 			})
 		},
@@ -202,7 +217,7 @@ func newListDirsCmd() *cobra.Command {
 				return listErr
 			}
 
-			return show(cmd, len(list), "directories", listErr, func(w io.Writer) error {
+			return show(cmd, len(list), "directories", listErr, explorer.Format(f.output), func(w io.Writer) error {
 				return explorer.RenderDirs(w, list, f.renderOptions(opts))
 			})
 		},
@@ -214,14 +229,20 @@ func newListDirsCmd() *cobra.Command {
 	return cmd
 }
 
-// show prints a listing: the table on the standard output, what is not part of
-// the result (nothing found, parts that could not be read) on the standard
-// error, so that the output stays the table alone.
-func show(cmd *cobra.Command, count int, what string, listErr error, render func(io.Writer) error) error {
+// show prints a listing: the result on the standard output, what is not part of
+// it (nothing found, parts that could not be read) on the standard error, so
+// that the output stays the result alone. With nothing found, there is no
+// table, but JSON and CSV are still written, for the program which reads them.
+func show(cmd *cobra.Command, count int, what string, listErr error, format explorer.Format,
+	render func(io.Writer) error,
+) error {
 	if count == 0 {
 		fmt.Fprintf(cmd.ErrOrStderr(), "no %s found\n", what)
-	} else if err := render(cmd.OutOrStdout()); err != nil {
-		return err
+	}
+	if count > 0 || format.ForPrograms() {
+		if err := render(cmd.OutOrStdout()); err != nil {
+			return err
+		}
 	}
 
 	if listErr != nil {

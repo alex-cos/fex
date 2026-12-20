@@ -38,7 +38,7 @@ func newDuplicatesCmd() *cobra.Command {
 				return listErr
 			}
 
-			return show(cmd, len(groups), "duplicates", listErr, func(w io.Writer) error {
+			return show(cmd, len(groups), "duplicates", listErr, explorer.Format(f.output), func(w io.Writer) error {
 				return explorer.RenderDuplicates(w, groups, f.renderOptions(opts))
 			})
 		},

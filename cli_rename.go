@@ -147,7 +147,7 @@ func (f *renameFlags) run(cmd *cobra.Command, spec *renameSpec, opts *explorer.O
 		return listErr
 	}
 
-	err := show(cmd, len(renames), spec.what, listErr, func(w io.Writer) error {
+	err := show(cmd, len(renames), spec.what, listErr, explorer.Format(f.output), func(w io.Writer) error {
 		return explorer.RenderRenames(w, renames, f.renderOptions(opts))
 	})
 	if err != nil {

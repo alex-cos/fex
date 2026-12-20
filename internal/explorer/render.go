@@ -34,11 +34,17 @@ type RenderOptions struct {
 	// NamesOnly writes the names alone, one per line and never shortened, as
 	// ls -1 does, instead of a table.
 	NamesOnly bool
+	// Format writes the result for programs, as JSON or CSV, instead of a
+	// table. NameWidth and NamesOnly are then ignored.
+	Format Format
 }
 
 // RenderFiles writes the files as a table: name, category, size, created and
 // modified.
 func RenderFiles(w io.Writer, list []*files.FileInfo, opts RenderOptions) error {
+	if opts.Format.ForPrograms() {
+		return opts.writeFiles(w, list)
+	}
 	if opts.NamesOnly {
 		for _, f := range list {
 			if err := opts.writeName(w, f.Name, f.Path); err != nil {
@@ -93,6 +99,9 @@ func (o RenderOptions) writeName(w io.Writer, name, path string) error {
 // the group, then the columns of RenderFiles. With NamesOnly, an empty line
 // separates the groups.
 func RenderDuplicates(w io.Writer, groups [][]*files.FileInfo, opts RenderOptions) error {
+	if opts.Format.ForPrograms() {
+		return opts.writeDuplicates(w, groups)
+	}
 	if opts.NamesOnly {
 		for i, group := range groups {
 			if i > 0 {
@@ -126,6 +135,9 @@ func RenderDuplicates(w io.Writer, groups [][]*files.FileInfo, opts RenderOption
 
 // RenderDirs writes the directories as a table: name, size, #dirs and #files.
 func RenderDirs(w io.Writer, list []*files.DirInfo, opts RenderOptions) error {
+	if opts.Format.ForPrograms() {
+		return opts.writeDirs(w, list)
+	}
 	if opts.NamesOnly {
 		for _, d := range list {
 			if err := opts.writeName(w, d.Name, d.Path); err != nil {
@@ -156,6 +168,10 @@ func RenderDirs(w io.Writer, list []*files.DirInfo, opts RenderOptions) error {
 // only trace of the old names, so the new ones are never shortened: only the
 // old ones are, as the other tables do.
 func RenderRenames(w io.Writer, list []Rename, opts RenderOptions) error {
+	if opts.Format.ForPrograms() {
+		return opts.writeRenames(w, list)
+	}
+
 	table := newTable("from", "to", "result")
 	root := filepath.Clean(opts.Root)
 
@@ -165,24 +181,28 @@ func RenderRenames(w io.Writer, list []Rename, opts RenderOptions) error {
 			from = relPath(root, r.From)
 		}
 
-		result := "planned"
-		switch {
-		case r.Err != nil:
-			result = "failed"
-		case r.Done:
-			result = "renamed"
-		}
-
 		table.Body.Cells = append(table.Body.Cells, []*simpletable.Cell{
 			{Text: opts.displayName(from)},
 			{Text: sanitize(filepath.Base(r.To))},
-			{Text: result},
+			{Text: r.result()},
 		})
 	}
 
 	_, err := fmt.Fprintln(w, table.String())
 
 	return err
+}
+
+// result says what became of a rename.
+func (r Rename) result() string {
+	switch {
+	case r.Err != nil:
+		return "failed"
+	case r.Done:
+		return "renamed"
+	}
+
+	return "planned"
 }
 
 func newTable(columns ...string) *simpletable.Table {

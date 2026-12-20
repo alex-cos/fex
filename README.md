@@ -130,6 +130,7 @@ can be written before or after it: `fex lf -r /mydir -h 100` and `fex lf /mydir 
 | `-F`, `--filters`   | Only the items matching this condition. Can be repeated, see [Filtering](#filtering). |
 | `-w`, `--width N`   | Width names are shortened to with an ellipsis. 32 by default (0 for `rf` and `rd`), 0 for no limit. |
 | `-1`, `--names`     | `lf`, `ld` and `dup`: only the names, one per line, never shortened.        |
+| `-o`, `--output F`  | Format of the result: `table` (default), `json` or `csv`. See [JSON and CSV](#json-and-csv--o). |
 | `--help`            | Help of the command.                                                         |
 
 `rf` and `rd` take all these flags but `-1`, to choose what to rename, and these more. One of `--uuid` and
@@ -242,6 +243,47 @@ fex lf -r -1 -F 'ext=txt' /mydir > txt    # a list to give to another program
 
 The flags which choose and sort the items work as without it. With `dup`, an empty line separates the
 groups. Messages such as `no files found` are on the standard error, so they never mix with the names.
+
+### JSON and CSV: -o
+
+`-o json` or `-o csv` (or `--output`) writes the result for another program. It works with `lf`, `ld`,
+`dup`, `rf` and `rd`.
+
+```bash
+fex lf -r -o json /mydir > files.json
+fex dup -r -o csv /mydir > duplicates.csv
+fex rf --seq -o csv /mydir > renames.csv     # keeps the old names
+```
+
+```
+$ fex ld -o json mydir
+[
+  {
+    "name": "sub",
+    "path": "sub",
+    "size": 5,
+    "dirs": 0,
+    "files": 1
+  }
+]
+$ fex ld -o csv mydir
+name,path,size,dirs,files
+sub,sub,5,0,1
+```
+
+| Command    | Fields                                                               |
+|------------|----------------------------------------------------------------------|
+| `lf`       | `name`, `path`, `category`, `size`, `created`, `modified`            |
+| `ld`       | `name`, `path`, `size`, `dirs`, `files`                              |
+| `dup`      | `group`, `name`, `path`, `category`, `size`, `created`, `modified`   |
+| `rf`, `rd` | `from`, `to`, `result` (`renamed`, `planned` or `failed`), `error`   |
+
+- JSON is an array of objects, CSV has a header line.
+- Names are whole, sizes are in bytes, dates are in RFC 3339 (`2026-12-20T11:18:00+01:00`).
+- `path` and `from` are relative to the directory, with forward slashes. `to` is the new name alone.
+- With nothing found, the result is `[]`, or the header alone. The message stays on the standard error.
+- `-o json` and `-o csv` cannot be used with `-1` or `-w`.
+- In CSV, names are written as they are: a spreadsheet may read a name starting with `=` as a formula.
 
 ## Sorting
 
@@ -554,7 +596,7 @@ shell before `fex` sees it. Use `//mydir`, or a relative path, or set `MSYS_NO_P
 
 ## Exit status and streams
 
-- Only the table is written on the **standard output**, so it can be piped.
+- Only the result is written on the **standard output**, so it can be piped.
 - Messages go to the **standard error**: `no files found` (or `no directories found`, `no duplicates found`) when nothing
   matches, and `warning: ...` when parts of the tree could not be read (permissions...). The rest is
   still listed. With `-n`, `rf` and `rd` also say `dry run: nothing was renamed`.
@@ -612,6 +654,7 @@ internal/
     created_other.go        creation date elsewhere
     rename.go               RenameFiles and RenameDirs: choose the names (UUIDs, sequence), then rename
     render.go               tables
+    output.go               JSON and CSV
   expr/
     expr.go                 parser of the conditions: ||, &&, !, parentheses
     value.go                values: regex, sizes, dates, durations
