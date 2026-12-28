@@ -27,6 +27,7 @@ Quote a condition containing a space, or a character the shell reads.
 
 Fields of lf: name path ext category size created modified.
 Fields of ld: name path size dirs files.
+Fields of ls: name path ext category type size created modified. The type is file or dir.
 
 A date alone stands for the whole day: modified=2024-01-31 is any time that day.
 `
@@ -53,11 +54,11 @@ func newRootCmd() *cobra.Command {
 		Short:        "fex is a file explorer for the command line",
 		Version:      fmt.Sprintf("%s (built %s)", version, buildDate),
 		SilenceUsage: true,
-		Long: "fex lists (lf, ld) and renames (rf, rd) the files and the directories of a\n" +
+		Long: "fex lists (ls, lf, ld) and renames (rf, rd) the files and the directories of a\n" +
 			"directory, and finds its duplicate files (dup), filtered and sorted as asked.\n" +
 			"The result is a table. Run fex <command> --help for the details.",
 	}
-	root.AddCommand(newListFilesCmd(), newListDirsCmd(), newDuplicatesCmd(),
+	root.AddCommand(newListCmd(), newListFilesCmd(), newListDirsCmd(), newDuplicatesCmd(),
 		newRenameFilesCmd(), newRenameDirsCmd())
 
 	return root

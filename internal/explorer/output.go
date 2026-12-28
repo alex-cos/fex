@@ -53,6 +53,16 @@ type fileRecord struct {
 	Modified string `json:"modified"`
 }
 
+type entryRecord struct {
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Type     string `json:"type"`
+	Category string `json:"category"`
+	Size     int64  `json:"size"`
+	Created  string `json:"created"`
+	Modified string `json:"modified"`
+}
+
 type dirRecord struct {
 	Name  string `json:"name"`
 	Path  string `json:"path"`
@@ -108,6 +118,27 @@ func (o RenderOptions) writeDuplicates(w io.Writer, groups [][]*files.FileInfo) 
 			return []string{
 				strconv.Itoa(r.Group), r.Name, r.Path, r.Category, strconv.FormatInt(r.Size, 10), r.Created, r.Modified,
 			}
+		})
+}
+
+func (o RenderOptions) writeEntries(w io.Writer, list []*Entry) error {
+	records := make([]entryRecord, 0, len(list))
+	for _, e := range list {
+		records = append(records, entryRecord{
+			Name:     e.Name,
+			Path:     relPath(filepath.Clean(o.Root), e.Path),
+			Type:     e.Type(),
+			Category: e.Category,
+			Size:     e.Size,
+			Created:  recordDate(e.Created),
+			Modified: recordDate(e.Modified),
+		})
+	}
+
+	return writeRecords(w, o.Format,
+		[]string{"name", "path", "type", "category", "size", "created", "modified"}, records,
+		func(r entryRecord) []string {
+			return []string{r.Name, r.Path, r.Type, r.Category, strconv.FormatInt(r.Size, 10), r.Created, r.Modified}
 		})
 }
 

@@ -10,6 +10,8 @@ import (
 var (
 	// FileColumns are the sort columns of the files.
 	FileColumns = []string{"name", "category", "size", "created", "modified"}
+	// EntryColumns are the sort columns of the files and directories together.
+	EntryColumns = []string{"name", "type", "category", "size", "created", "modified"}
 	// DirColumns are the sort columns of the directories.
 	DirColumns = []string{"name", "size", "dirs", "files", "created", "modified"}
 )

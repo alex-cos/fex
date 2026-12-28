@@ -3,9 +3,10 @@
 [![Go Version](https://img.shields.io/badge/Go-1.26%2B-blue)](https://go.dev/)
 
 `fex` ("file explorer") is a command-line tool to explore files and directories. It lists the files
-(`lf`) or the directories (`ld`) of a tree as tables, and lets you sort them, limit them and filter
-them with regular expressions or with conditions on their columns (`size>10Mb && ext=log`). The same
-selection can then be renamed, for example with new UUIDs (`rf`, `rd`).
+and the directories together (`ls`), the files (`lf`) or the directories (`ld`) of a tree as
+tables, and lets you sort them, limit them and filter them with regular expressions or with
+conditions on their columns (`size>10Mb && ext=log`). The same selection can then be renamed, for
+example with new UUIDs (`rf`, `rd`).
 
 ```bash
 $ fex lf -r -s -size -h 3
@@ -27,6 +28,7 @@ $ fex lf -r -s -size -h 3
   - [Output](#output)
     - [Files (`lf`)](#files-lf)
     - [Directories (`ld`)](#directories-ld)
+    - [Files and directories (`ls`)](#files-and-directories-ls)
     - [Long names](#long-names)
   - [Sorting](#sorting)
   - [Limiting: head and tail](#limiting-head-and-tail)
@@ -48,7 +50,8 @@ $ fex lf -r -s -size -h 3
 
 ## Features
 
-- Five commands: `lf` and `ld` list the files and the directories, `dup` lists the duplicate files,
+- Six commands: `ls` lists the files and the directories together, `lf` and `ld` list the files and
+  the directories apart, `dup` lists the duplicate files,
   `rf` and `rd` rename files and directories.
 - Renaming with new UUIDs (`--uuid`) or with numbers in the order of a sort (`--seq`: `001.txt`,
   `002.txt`...), files keep their extension, never overwriting anything, with a dry run (`-n`) to
@@ -96,6 +99,7 @@ The version and the build date shown by `--version` are set at build time by the
 ## Quick start
 
 ```bash
+fex ls                                   # the directories, then the files of the current directory
 fex lf                                   # the files of the current directory, sorted by name
 fex ld                                   # its subdirectories
 fex lf -r -s size /mydir -t 20           # the 20 biggest files below /mydir
@@ -107,6 +111,7 @@ fex rf --uuid -n -F 'ext=txt' /mydir     # which txt files would be renamed with
 ## Commands and flags
 
 ```bash
+fex ls [flags] [directory]     list the files and the directories
 fex lf [flags] [directory]     list the files
 fex ld [flags] [directory]     list the directories
 fex dup [flags] [directory]    list the duplicate files
@@ -131,7 +136,7 @@ can be written before or after it: `fex lf -r /mydir -h 100` and `fex lf /mydir 
 | `-f`, `--filter`    | Only the items whose name matches this regular expression.                   |
 | `-F`, `--filters`   | Only the items matching this condition. Can be repeated, see [Filtering](#filtering). |
 | `-w`, `--width N`   | Width names are shortened to with an ellipsis. 32 by default (0 for `rf` and `rd`), 0 for no limit. |
-| `-1`, `--names`     | `lf`, `ld` and `dup`: only the names, one per line, never shortened.        |
+| `-1`, `--names`     | `ls`, `lf`, `ld` and `dup`: only the names, one per line, never shortened.        |
 | `-o`, `--output F`  | Format of the result: `table` (default), `json` or `csv`. See [JSON and CSV](#json-and-csv--o). |
 | `--help`            | Help of the command.                                                         |
 
@@ -148,7 +153,7 @@ can be written before or after it: `fex lf -r /mydir -h 100` and `fex lf /mydir 
 
 Notes:
 
-- `-h` is `--head` in `lf`, `ld`, `rf` and `rd`, so their help is asked with `--help` only. On the bare command,
+- `-h` is `--head` in `ls`, `lf`, `ld`, `dup`, `rf` and `rd`, so their help is asked with `--help` only. On the bare command,
   `fex -h` shows the help.
 - `--head` and `--tail` cannot be used together, and must be at least 1.
 - All the filters apply together: an item is listed when it passes `--empty`, `-f` and every `-F`.
@@ -171,7 +176,7 @@ fex dup -d 3 /mydir                       # the duplicates down to the third lev
 fex rf --seq -d 2 -n /mydir               # what would be renamed
 ```
 
-It works with `lf`, `ld`, `dup`, `rf` and `rd`. With `ld` and `rd`, the size of a directory still
+It works with `ls`, `lf`, `ld`, `dup`, `rf` and `rd`. With `ls`, `ld` and `rd`, the size of a directory still
 covers everything it holds, however deep, so the whole tree is read. With the other commands, what is
 deeper than N is not read.
 
@@ -195,7 +200,7 @@ fex rf --seq -r -x 'old*' -n /mydir        # nothing is renamed in old, old-2024
   slash. The case matters, on Windows too. Quote a pattern holding `*`, so that the shell leaves it
   alone.
 
-It works with `lf`, `ld`, `dup`, `rf` and `rd`. It only excludes directories: to leave out files,
+It works with `ls`, `lf`, `ld`, `dup`, `rf` and `rd`. It only excludes directories: to leave out files,
 use [`-F`](#conditions--f), such as `-F 'ext!=log'`. The directory you list is never excluded.
 
 The excluded directories are not read. With `ld` and `rd`, they do not count either in the `size`
@@ -251,6 +256,35 @@ can be used to sort (`-s created`) and to filter (`-F 'modified<now-30d'`). The 
 real one on Windows. Elsewhere the system does not give it, and the modification date stands for it,
 as for the files.
 
+### Files and directories (`ls`)
+
+`ls` lists both, with the columns of `lf`. The category of a directory is `Directory`, and its size is
+the one of everything it holds, as in `ld`, so the whole tree is read even without `-r`.
+
+```bash
+$ fex ls
+ name      category    size       created               modified
+--------- ----------- ---------- --------------------- ---------------------
+ docs      Directory        5 B   2026-12-15 09:27:18   2026-12-15 09:27:18
+ media     Directory   1.91 MiB   2026-12-15 09:27:18   2026-12-15 09:27:18
+ src       Directory       18 B   2026-12-15 09:27:18   2026-12-15 09:27:18
+ a.txt     Document         5 B   2026-12-15 09:27:18   2026-12-15 09:27:18
+ big.bin   Unknown     2.93 KiB   2026-12-15 09:27:18   2026-12-15 09:27:18
+```
+
+The directories come first, then the files. With `-r`, the order is the one of the paths, so a
+directory is just before what it holds. `-s` changes it, see [Sorting](#sorting). To keep one kind
+only, filter on the type:
+
+```bash
+fex ls -F 'type=dir' /mydir                # the directories, with their size
+fex ls -r -F 'type=file && size>1Mb' .     # as lf -r, with the same filters
+fex ls -r -x node_modules -x .git -1 .     # a list of paths, to give to another program
+```
+
+`-e` keeps the empty files and the empty directories. `-f` and `-F` apply to both: use `type` to tell
+them apart, and see [Fields](#fields) for what each kind has.
+
 ### Long names
 
 A name longer than 32 characters is shortened with an ellipsis in the middle, so that the start and
@@ -275,8 +309,8 @@ groups. Messages such as `no files found` are on the standard error, so they nev
 
 ### JSON and CSV: -o
 
-`-o json` or `-o csv` (or `--output`) writes the result for another program. It works with `lf`, `ld`,
-`dup`, `rf` and `rd`.
+`-o json` or `-o csv` (or `--output`) writes the result for another program. It works with `ls`, `lf`,
+`ld`, `dup`, `rf` and `rd`.
 
 ```bash
 fex lf -r -o json /mydir > files.json
@@ -302,6 +336,7 @@ sub,sub,5,0,1
 
 | Command    | Fields                                                               |
 |------------|----------------------------------------------------------------------|
+| `ls`       | `name`, `path`, `type` (`dir` or `file`), `category`, `size`, `created`, `modified` |
 | `lf`       | `name`, `path`, `category`, `size`, `created`, `modified`            |
 | `ld`       | `name`, `path`, `size`, `dirs`, `files`                              |
 | `dup`      | `group`, `name`, `path`, `category`, `size`, `created`, `modified`   |
@@ -320,6 +355,10 @@ sub,sub,5,0,1
 break the ties.
 
 - Columns of `lf`: `name`, `category`, `size`, `created`, `modified`.
+- Columns of `ls`: `name`, `type`, `category`, `size`, `created`, `modified`. `type` is `dir` or
+  `file`, so `type` puts the directories first and `-type` the files first. That is the default,
+  followed by `name`. With `-r`, the default is the path alone, so that a directory is followed by
+  what it holds.
 - Columns of `ld` and `rd`: `name`, `size`, `dirs`, `files`, `created`, `modified` (`#dirs` and
   `#files` also work). The dates are not shown by `ld`, but they can be sorted on.
 
@@ -383,13 +422,14 @@ fex ld -r -F 'files<50'
 
 | Field                                  | Command  | Type    | Meaning                                              |
 |----------------------------------------|----------|---------|------------------------------------------------------|
-| `name`                                 | lf, ld   | text    | Name, without the directories.                       |
-| `path`                                 | lf, ld   | text    | Path relative to the directory, with `/`.            |
-| `ext`                                  | lf       | text    | Extension, without case and without the dot.         |
-| `category`                             | lf       | text    | Category, without case (`image`, `video`, `code`...).|
-| `size`                                 | lf, ld   | size    | Size in bytes. For a directory, everything it holds. |
-| `created`                              | lf, ld   | date    | Creation date.                                       |
-| `modified` (or `updated`)              | lf, ld   | date    | Modification date.                                   |
+| `name`                                 | ls, lf, ld | text  | Name, without the directories.                       |
+| `path`                                 | ls, lf, ld | text  | Path relative to the directory, with `/`.            |
+| `ext`                                  | ls, lf   | text    | Extension, without case and without the dot. A directory has none. |
+| `category`                             | ls, lf   | text    | Category, without case (`image`, `video`, `code`..., `directory`). |
+| `type`                                 | ls       | text    | `file` or `dir` (`directory` also works).            |
+| `size`                                 | ls, lf, ld | size  | Size in bytes. For a directory, everything it holds. |
+| `created`                              | ls, lf, ld | date  | Creation date.                                       |
+| `modified` (or `updated`)              | ls, lf, ld | date  | Modification date.                                   |
 | `dirs` (or `#dirs`)                    | ld       | integer | Number of directories it directly holds.             |
 | `files` (or `#files`)                  | ld       | integer | Number of files it directly holds.                   |
 
@@ -632,7 +672,7 @@ shell before `fex` sees it. Use `//mydir`, or a relative path, or set `MSYS_NO_P
 ## Exit status and streams
 
 - Only the result is written on the **standard output**, so it can be piped.
-- Messages go to the **standard error**: `no files found` (or `no directories found`, `no duplicates found`) when nothing
+- Messages go to the **standard error**: `no files found` (or `no directories found`, `no entries found`, `no duplicates found`) when nothing
   matches, and `warning: ...` when parts of the tree could not be read (permissions...). The rest is
   still listed. With `-n`, `rf` and `rd` also say `dry run: nothing was renamed`.
 - Exit status `0` when the command ran, even if nothing matched or some parts were skipped. Exit
@@ -674,6 +714,7 @@ refuses to start, rebuild it with `go install github.com/golangci/golangci-lint/
 ```
 main.go                     entry point, version set at build time
 cli.go                      cobra commands: root, lf, ld, flags
+cli_ls.go                   cobra command ls
 cli_dup.go                  cobra command dup
 cli_rename.go               cobra commands rf and rd
 cli_test.go                 tests of the commands
@@ -683,6 +724,7 @@ internal/
     sort.go                 sort specification and sorting
     duplicates.go           FindDuplicates: group the files by content
     list.go                 ListFiles and ListDirs, fields available to the conditions
+    entries.go              ListEntries: files and directories together
     walk.go                 files of a directory, or of its tree down to a depth
     exclude.go              patterns of -x, and the walk of the directories without them
     dates.go                dates of the directories, which the files module does not give

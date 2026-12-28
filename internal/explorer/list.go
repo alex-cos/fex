@@ -188,27 +188,16 @@ func ListDirs(opts *Options) ([]*files.DirInfo, error) {
 		return nil, err
 	}
 
-	root := filepath.Clean(opts.root())
-
 	// The filters must see the sizes of the whole content, so the module is
 	// asked for every directory, and the filters are applied here.
-	all, hiding, err := allDirs(opts, root)
+	all, hiding, err := loadDirs(opts, dates)
 	if err != nil && !errors.Is(err, files.ErrIncomplete) {
 		return nil, err
 	}
 
-	addSubdirSizes(all)
-	dates.load(all)
-
 	found := make([]*files.DirInfo, 0, len(all))
-	for _, dir := range all {
-		if filepath.Clean(dir.Path) == root {
-			continue
-		}
-		if opts.tooDeep(root, dir.Path) || (opts.Empty && hiding[dir.Path]) {
-			continue
-		}
-		if filter(dir) {
+	for _, dir := range opts.shownDirs(all) {
+		if (!opts.Empty || !hiding[dir.Path]) && filter(dir) {
 			found = append(found, dir)
 		}
 	}
@@ -223,6 +212,36 @@ func ListDirs(opts *Options) ([]*files.DirInfo, error) {
 	})
 
 	return limit(found, opts.Head, opts.Tail), err
+}
+
+// loadDirs reads every directory of the tree of the options, root included,
+// with the size of all they hold, and their dates, which are put in dates. The
+// paths of those which have an excluded directory come along.
+func loadDirs(opts *Options, dates dirDates) ([]*files.DirInfo, map[string]bool, error) {
+	all, hiding, err := allDirs(opts, filepath.Clean(opts.root()))
+	if err != nil && !errors.Is(err, files.ErrIncomplete) {
+		return nil, nil, err
+	}
+
+	addSubdirSizes(all)
+	dates.load(all)
+
+	return all, hiding, err
+}
+
+// shownDirs keeps, among the directories of a tree, the ones a listing can
+// show: not the root, and not those which are too deep.
+func (o *Options) shownDirs(all []*files.DirInfo) []*files.DirInfo {
+	root := filepath.Clean(o.root())
+	shown := make([]*files.DirInfo, 0, len(all))
+
+	for _, dir := range all {
+		if filepath.Clean(dir.Path) != root && !o.tooDeep(root, dir.Path) {
+			shown = append(shown, dir)
+		}
+	}
+
+	return shown
 }
 
 // allDirs returns every directory of the tree of root, root included, without

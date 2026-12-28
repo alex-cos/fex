@@ -95,6 +95,40 @@ func (o RenderOptions) writeName(w io.Writer, name, path string) error {
 	return err
 }
 
+// RenderEntries writes the files and the directories as a table: name,
+// category, size, created and modified, like RenderFiles. The category of a
+// directory is DirectoryCategory.
+func RenderEntries(w io.Writer, list []*Entry, opts RenderOptions) error {
+	if opts.Format.ForPrograms() {
+		return opts.writeEntries(w, list)
+	}
+	if opts.NamesOnly {
+		for _, e := range list {
+			if err := opts.writeName(w, e.Name, e.Path); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
+	table := newTable("name", "category", "size", "created", "modified")
+
+	for _, e := range list {
+		table.Body.Cells = append(table.Body.Cells, []*simpletable.Cell{
+			{Text: opts.displayName(opts.listedName(e.Name, e.Path))},
+			{Text: sanitize(e.Category)},
+			{Text: files.FormatSize(e.Size), Align: simpletable.AlignRight},
+			{Text: formatDate(e.Created)},
+			{Text: formatDate(e.Modified)},
+		})
+	}
+
+	_, err := fmt.Fprintln(w, table.String())
+
+	return err
+}
+
 // RenderDuplicates writes the groups of duplicates as one table: the number of
 // the group, then the columns of RenderFiles. With NamesOnly, an empty line
 // separates the groups.

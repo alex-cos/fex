@@ -249,7 +249,7 @@ func TestErrors(t *testing.T) {
 		{"missing directory", []string{"lf", filepath.Join(root, "nope")}, "directory not found"},
 		{"a file is not a directory", []string{"ld", filepath.Join(root, "a.txt")}, "path is a file"},
 		{"one directory at most", []string{"lf", root, root}, "accepts at most 1 arg"},
-		{"no such command", []string{"ls"}, `unknown command "ls"`},
+		{"no such command", []string{"cp"}, `unknown command "cp"`},
 		{"-l is not an option", []string{"lf", "-l", "100", root}, "unknown shorthand flag: 'l'"},
 	}
 
